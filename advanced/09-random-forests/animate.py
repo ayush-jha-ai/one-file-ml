@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.animation import FuncAnimation
 from matplotlib.colors import LinearSegmentedColormap
-from model import RandomForest, predict_tree
+from model import build_forest, forest_predict, forest_predict_proba, oob_score, predict_tree
 from sklearn.datasets import make_moons
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root, for plotstyle
@@ -18,12 +18,12 @@ ps.apply()
 X, y = make_moons(1000, noise=0.3, random_state=1)
 X_train, y_train, X_test, y_test = X[:500], y[:500], X[500:], y[500:]
 B_MAX = 300
-forest = RandomForest(B_MAX, seed=0).fit(X_train, y_train)
+forest = build_forest(X_train, y_train, B_MAX, seed=0)
 
 gx, gy = np.meshgrid(np.linspace(-2, 3, 150), np.linspace(-1.6, 2.1, 150))
 grid = np.column_stack([gx.ravel(), gy.ravel()])
-grid_p = np.cumsum([predict_tree(t, grid)[:, 1] for t in forest.trees], axis=0)    # running sums
-test_p = np.cumsum([predict_tree(t, X_test)[:, 1] for t in forest.trees], axis=0)
+grid_p = np.cumsum([predict_tree(t, grid)[:, 1] for t in forest["trees"]], axis=0)    # running sums
+test_p = np.cumsum([predict_tree(t, X_test)[:, 1] for t in forest["trees"]], axis=0)
 B = np.arange(1, B_MAX + 1)
 acc = np.mean(((test_p / B[:, None]) > 0.5) == y_test, axis=1)
 
