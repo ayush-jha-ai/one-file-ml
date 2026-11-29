@@ -6,7 +6,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.animation import FuncAnimation
-from model import PCA, variance_along
+from model import run_pca, variance_along
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root, for plotstyle
 import plotstyle as ps  # noqa: E402
@@ -20,7 +20,7 @@ X = (rng.normal(size=(150, 2)) * [2.2, 0.7]) @ R + np.array([1.0, 0.5])
 mean = X.mean(axis=0)
 Xc = X - mean
 total = np.sum(Xc**2) / (len(X) - 1)                        # total variance, = var + error
-pc1 = PCA(1).fit(X).components_[0]
+pc1 = run_pca(X, 1)[1][0]
 pc1_angle = np.degrees(np.arctan2(pc1[1], pc1[0])) % 180
 
 angles = np.linspace(0, 180, 85)                            # 85 frames = 7.1 s
