@@ -96,4 +96,4 @@ In a language model, every word in a sentence makes its own query, key and value
 
 ## Next
 
-This is the last beginner lesson. The [advanced version](../../12-attention/) builds a full transformer block, with several attention "heads", the order of the words, and the extra layers around attention.
+This is the last beginner lesson. The [advanced version](../../advanced/12-attention/) builds a full transformer block, with several attention "heads", the order of the words, and the extra layers around attention.

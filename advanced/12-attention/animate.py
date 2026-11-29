@@ -8,7 +8,7 @@ import numpy as np
 from matplotlib.animation import FuncAnimation
 from model import attention
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # repo root, for plotstyle
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root, for plotstyle
 import plotstyle as ps  # noqa: E402
 
 ps.apply()

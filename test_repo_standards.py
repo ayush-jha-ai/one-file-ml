@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 ROOT = Path(__file__).parent
-CONCEPTS = sorted(p for p in ROOT.iterdir() if p.is_dir() and re.match(r"\d\d-", p.name))
+CONCEPTS = sorted(ROOT.glob("advanced/[0-9][0-9]-*"))
 SECTIONS = ["## Intuition", "## The maths", "## Code walkthrough", "## Where it breaks",
             "## Common mistakes", "## Further reading"]
 BANNED = ["revolutionary", "deep dive", "unlock", "game-changer", "game changer",

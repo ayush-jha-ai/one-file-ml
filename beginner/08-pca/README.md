@@ -95,4 +95,4 @@ In the code: [line 26](pca.py#L26), `kept = spread_history[best_angle] / total_s
 
 ## Next
 
-Lesson 09 answers questions by asking a short series of yes-or-no questions. The [advanced version](../../07-pca/) finds the best direction exactly, with no angle-by-angle search, using eigenvectors.
+Lesson 09 answers questions by asking a short series of yes-or-no questions. The [advanced version](../../advanced/07-pca/) finds the best direction exactly, with no angle-by-angle search, using eigenvectors.

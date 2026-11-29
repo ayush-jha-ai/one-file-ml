@@ -96,4 +96,4 @@ In the code: [line 102](overfitting.py#L102) is lesson 02's part, `dj_dw[j] += e
 
 ## Next
 
-Lesson 06 is a completely different kind of model, with no weights and no gradient descent. The advanced versions cover [another kind of penalty that sets weights to exactly 0](../../03-regularisation/) and [the exact maths of bias and variance](../../04-bias-variance/).
+Lesson 06 is a completely different kind of model, with no weights and no gradient descent. The advanced versions cover [another kind of penalty that sets weights to exactly 0](../../advanced/03-regularisation/) and [the exact maths of bias and variance](../../advanced/04-bias-variance/).

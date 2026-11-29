@@ -67,7 +67,7 @@ It prints `(w,b) found by gradient descent: (200.0000, 99.9999)`. Then open the 
 
 When you have finished the lessons, each idea has an advanced version with the full maths, faster code that works on whole tables of numbers at once, and a section on where the method breaks:
 
-[linear regression](01-linear-regression/) · [logistic regression](02-logistic-regression/) · [L1 and L2 regularisation](03-regularisation/) · [bias and variance](04-bias-variance/) · [k-nearest neighbours](05-knn/) · [k-means](06-kmeans/) · [PCA](07-pca/) · [decision trees](08-decision-trees/) · [random forests](09-random-forests/) · [gradient boosting](10-gradient-boosting/) · [neural networks and backpropagation](11-neural-networks/) · [a transformer block](12-attention/)
+[linear regression](advanced/01-linear-regression/) · [logistic regression](advanced/02-logistic-regression/) · [L1 and L2 regularisation](advanced/03-regularisation/) · [bias and variance](advanced/04-bias-variance/) · [k-nearest neighbours](advanced/05-knn/) · [k-means](advanced/06-kmeans/) · [PCA](advanced/07-pca/) · [decision trees](advanced/08-decision-trees/) · [random forests](advanced/09-random-forests/) · [gradient boosting](advanced/10-gradient-boosting/) · [neural networks and backpropagation](advanced/11-neural-networks/) · [a transformer block](advanced/12-attention/)
 
 ## How it stays correct
 

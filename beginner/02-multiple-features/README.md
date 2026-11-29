@@ -96,4 +96,4 @@ In the code: [line 97](multiple_features.py#L97), `w = w - alpha * dj_dw`, moves
 
 ## Next
 
-Lesson 03 shows what goes wrong when features are on very different scales, such as size in square feet (thousands) next to bedrooms (1 to 4), and how to fix it. The [advanced version](../../01-linear-regression/) covers the matrix form of these formulas.
+Lesson 03 shows what goes wrong when features are on very different scales, such as size in square feet (thousands) next to bedrooms (1 to 4), and how to fix it. The [advanced version](../../advanced/01-linear-regression/) covers the matrix form of these formulas.

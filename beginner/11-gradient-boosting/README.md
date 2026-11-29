@@ -96,4 +96,4 @@ For the squared-error cost of lesson 01, the leftovers $y - f$ point exactly dow
 
 ## Next
 
-Lesson 12 stacks simple units into layers: a neural network. The [advanced version](../../10-gradient-boosting/) covers yes-or-no questions, deeper trees and when to stop adding trees.
+Lesson 12 stacks simple units into layers: a neural network. The [advanced version](../../advanced/10-gradient-boosting/) covers yes-or-no questions, deeper trees and when to stop adding trees.

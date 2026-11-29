@@ -136,4 +136,4 @@ Open `linear_regression.py`, change one thing in `main()`, and run it again.
 
 ## Next
 
-Lesson 02 uses more than one feature (size, bedrooms and age) to guess the price. If you want the full maths, including the exact largest learning rate that still works, see the [advanced version](../../01-linear-regression/).
+Lesson 02 uses more than one feature (size, bedrooms and age) to guess the price. If you want the full maths, including the exact largest learning rate that still works, see the [advanced version](../../advanced/01-linear-regression/).

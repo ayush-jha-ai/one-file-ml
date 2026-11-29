@@ -10,7 +10,7 @@ from matplotlib.colors import ListedColormap
 from model import DecisionTree
 from sklearn.datasets import make_moons
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # repo root, for plotstyle
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root, for plotstyle
 import plotstyle as ps  # noqa: E402
 
 ps.apply()

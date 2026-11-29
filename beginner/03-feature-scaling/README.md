@@ -81,4 +81,4 @@ In the code: [line 37](feature_scaling.py#L37), `x_house_norm = (x_house - mu) /
 
 ## Next
 
-Lesson 04 changes the question from "how much?" to "yes or no?" The [advanced version of lesson 01](../../01-linear-regression/) shows why lopsided features make gradient descent zig-zag.
+Lesson 04 changes the question from "how much?" to "yes or no?" The [advanced version of lesson 01](../../advanced/01-linear-regression/) shows why lopsided features make gradient descent zig-zag.

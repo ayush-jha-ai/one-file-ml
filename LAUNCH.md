@@ -1,30 +1,31 @@
 # Launch kit
 
-Every number below comes from a "where it breaks" example that runs in CI, so it can be quoted with confidence.
+Every number below comes from running the lesson code, and each lesson's test file checks its answer in CI, so it can be quoted with confidence.
 
-## Per concept
+## Per lesson
 
-| # | Hook for a social post | GIF | Most surprising insight |
+| # | Hook for a social post | GIF | Most surprising thing in the lesson |
 |---|---|---|---|
-| 01 | Gradient descent in 80 lines of NumPy, with the exact learning rate where it stops working. | `01-linear-regression/demo.gif` | The learning-rate limit is a cliff, not a guideline: 0.99× the limit converges, 1.01× ends with a loss of 10^34. And with unscaled features, the loss can look finished while one weight is 11% off and the intercept has the wrong sign. |
-| 02 | Logistic regression from scratch, where Newton's method finishes in 6 steps and gradient descent is still short after 400. | `02-logistic-regression/demo.gif` | On perfectly separable data there is no best model: the weights grow forever, about +1.1 in size for every tenfold increase in training steps. |
-| 03 | Why L1 regularisation sets weights to exactly zero and L2 never does, in one picture. | `03-regularisation/demo.gif` | Measure one feature in kilometres instead of metres and lasso drops it entirely. Same data, same model, different units. |
-| 04 | Bias and variance computed exactly, not hand-waved, for polynomials of degree 0 to 12. | `04-bias-variance/demo.gif` | The U-curve is not the whole story: with 20 points, error peaks at 2.6 million at degree 19, then falls back to 0.138 by degree 300, close to the best value of 0.113. |
-| 05 | k-nearest neighbours in 72 lines, matching scikit-learn neighbour for neighbour. | `05-knn/demo.gif` | Add 10 columns of pure noise and k-NN's accuracy on an easy problem drops from 95% to 65%. In 1,000 dimensions the farthest point is only 11% farther away than the nearest. |
-| 06 | k-means as two steps that each provably lower the same objective, watched one step at a time. | `06-kmeans/demo.gif` | On uniformly random points with no clusters at all, k-means confidently returns four tidy groups of almost equal size. |
-| 07 | PCA from scratch: why the direction of maximum variance is also the line closest to the data. | `07-pca/demo.gif` | A component explaining 96% of the variance classified 53% of points correctly; the one explaining 4% classified 100%. |
-| 08 | A decision tree that matches scikit-learn exactly, and a proof for every node where it does not. | `08-decision-trees/demo.gif` | A column of row numbers, pure noise, gets 62% of a fully grown tree's feature importance, more than the feature that actually predicts the label. |
-| 09 | Random forests from scratch: why averaging trees works, and the floor it cannot get below. | `09-random-forests/demo.gif` | A forest of 300 one-split trees scores 52.6% on XOR, a coin toss. Averaging cannot remove an error every tree shares. |
-| 10 | Gradient boosting that matches scikit-learn at every one of 100 rounds. | `10-gradient-boosting/demo.gif` | One corrupted label out of 200 makes squared-error boosting 6,000 times worse against the true curve. |
-| 11 | Backpropagation written twice, once for single numbers and once for matrices, and both agree to 12 decimal places. | `11-neural-networks/demo.gif` | Start 16 hidden units with identical weights and they stay identical forever: after 2,000 steps, merging them into one unit gives the same outputs to 1e-10. Sixteen units, one unit's worth of model. |
-| 12 | A transformer block in 95 lines of NumPy, matching PyTorch to 12 decimal places. | `12-attention/demo.gif` | Without position information, a transformer gives exactly the same outputs (reordered) for "dog bites man" and "man bites dog". It also cannot tell one copy of its context from three. |
+| 01 | Teach a computer to price houses in under 90 lines of plain Python, with every line explained. | `beginner/01-linear-regression/demo.gif` | Change one number, the step size, from 0.01 to 0.4 and the answer goes from exactly right to `nan`: "not a number". |
+| 02 | Give each fact about a house its own weight, and the computer works out the price formula on its own. | `beginner/02-multiple-features/demo.gif` | It recovers the exact rule behind the data: price = 150 × size + 50 × bedrooms + 50. |
+| 03 | Why measuring house size in square feet can stop a computer learning. | `beginner/03-feature-scaling/demo.gif` | With raw sizes, 100,000 steps still leave a cost of about 1,052. After scaling, the cost reaches 0 within a few hundred steps. |
+| 04 | From "how much?" to "yes or no?" with one S-shaped curve. | `beginner/04-logistic-regression/demo.gif` | If the yes and no examples can be split perfectly, the model never settles: its weight keeps growing, from 7.7 to 15.8 as the steps go from 10,000 to 100,000. |
+| 05 | A model that gets every training example right can still be the worse model. | `beginner/05-overfitting/demo.gif` | The curve that hits every training day exactly does 6 times worse on new days than one held back by a small penalty. A plain straight line beats both. |
+| 06 | Name a fruit by asking its three closest neighbours. | `beginner/06-knn/demo.gif` | A 90 cm tall "fruit" still gets confidently called a lemon. k-nearest neighbours never says "I don't know". |
+| 07 | Sort sweets into piles with no labels, in two repeated steps. | `beginner/07-kmeans/demo.gif` | It always makes exactly as many groups as you ask for. Ask for 3 and it splits the small sweets in two. |
+| 08 | Squeeze two measurements into one number and keep 99.2% of the information. | `beginner/08-pca/demo.gif` | Measure height in centimetres instead of metres and the "best direction" swings from 51 degrees to 1. |
+| 09 | A decision tree is 20 Questions, written in Python. | `beginner/09-decision-trees/demo.gif` | One question gets 5 of 6 animals right. The sixth, a small dog with long ears, needs a second question all to itself. |
+| 10 | Ask a crowd of trees instead of one. | `beginner/10-random-forests/demo.gif` | The forest outvotes the single tree, 4 to 3, because about a third of its trees never see the one small dog that taught the single tree its rule. |
+| 11 | Build a good guess from 50 tiny ones, each fixing the last one's mistakes. | `beginner/11-gradient-boosting/demo.gif` | Ask about 10 hours of practice and it predicts 77.98, the same as for 6 hours. Trees cannot continue a trend. |
+| 12 | Three neurons solve a puzzle that one neuron cannot. | `beginner/12-neural-networks/demo.gif` | Start the three neurons with identical weights and they stay identical forever, every weight ending at 8.482: three copies of one neuron, and stuck. |
+| 13 | The lookup trick inside language models, with snacks. | `beginner/13-attention/demo.gif` | Ask for "nothing in particular" and every snack gets exactly a quarter of the attention: the answer is the plain average. |
 
 ## Show HN
 
 **Title**
 
-Show HN: Twelve core ML algorithms, each in one NumPy file, tested against sklearn and PyTorch
+Show HN: Learn machine learning from scratch in 13 plain-Python files
 
 **First comment**
 
-I built this because from-scratch ML material usually either stops at the maths or hides it inside library calls, so here each of twelve concepts, from linear regression to a transformer block, is under 150 lines of NumPy with every equation linked to the line that implements it. Each one is checked against scikit-learn or PyTorch, usually to 1e-10 or better, and where an exact match is impossible the tests prove why (tied tree splits are verified node by node; random forests are compared statistically). What I think is most different is the "where it breaks" section in each README: runnable examples, executed in CI, showing things like double descent reaching an error of 2.6 million, k-means finding clusters in pure noise, and a transformer that cannot tell word order without position encodings.
+I rebuilt this repo so a curious beginner can learn machine learning from it: each of the 13 lessons, from linear regression to attention, is one short file with `main()` first, loops written out in full, and a README that explains each formula in words before linking to the exact line that computes it. Every lesson's answer is checked against scikit-learn or PyTorch, and every "line N" link in every README is checked automatically, so the explanations cannot drift away from the code. When you have finished, each idea has an advanced version with the full maths, faster code and a section on where the method breaks.
