@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.animation import FuncAnimation
 from matplotlib.colors import ListedColormap
-from model import KNN, leave_one_out_error
+from model import knn_classify, leave_one_out_error
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root, for plotstyle
 import plotstyle as ps  # noqa: E402
@@ -22,12 +22,12 @@ y = np.repeat([0, 1, 2], 100)
 
 KS = [1, 2, 3, 5, 7, 10, 15, 20, 30, 45, 60, 80, 110, 150, 200, 250]
 FRAMES_EACH = 5                                                  # 80 frames = 6.7 s
-train_err = [np.mean(KNN(k).fit(X, y).predict(X) != y) for k in KS]
+train_err = [np.mean(knn_classify(X, y, X, k) != y) for k in KS]
 loo_err = [leave_one_out_error(X, y, k) for k in KS]
 
 gx, gy = np.meshgrid(np.linspace(-3, 5, 160), np.linspace(-3, 5, 160))
 grid = np.column_stack([gx.ravel(), gy.ravel()])
-regions = {k: KNN(k).fit(X, y).predict(grid).reshape(gx.shape) for k in KS}
+regions = {k: knn_classify(X, y, grid, k).reshape(gx.shape) for k in KS}
 
 tints = ListedColormap(["#b9d2f2", "#f8cdb9", "#bfe8d2"])       # light blue, orange, aqua
 fig, (ax, ax_err) = plt.subplots(1, 2, figsize=(10.5, 4.8), gridspec_kw={"wspace": 0.3})

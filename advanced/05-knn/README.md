@@ -1,8 +1,25 @@
-# 05 · k-nearest neighbours
+# 05 · k-nearest neighbours (advanced)
 
 Predict a new point's label by looking up the most similar examples you have already seen. There is no training step, and the method makes almost no assumptions about the shape of the data, which makes it the baseline every other method should beat.
 
+New to this? Start with beginner lesson [06](../../beginner/06-knn/). This version finds every neighbour of many points at once with one matrix product, gives vote shares as probabilities, adds k-NN for numbers, and measures error fairly with leave-one-out.
+
 ![Left: three classes of points, with the background coloured by the class k-NN would predict. At k = 1 the regions are jagged islands around single points; as k grows to 250 they smooth into three large regions. Right: training error starts at zero and rises, while leave-one-out error falls, flattens and rises again.](demo.gif)
+
+## Run it
+
+```bash
+python model.py
+```
+
+```
+share of the 3 nearest votes for [apple, lemon]:
+[[0.333 0.667]
+ [1.    0.   ]
+ [0.333 0.667]]
+predictions (0 = apple, 1 = lemon): [1 0 1]
+leave-one-out error with k = 3: 0.000
+```
 
 ## Intuition
 
@@ -10,45 +27,47 @@ To classify a new point, find the k training points closest to it and let them v
 
 ## The maths
 
-**Distance.** Training data are $(\mathbf{x}_i, y_i)$ for $i = 1, \dots, n$ with $\mathbf{x}_i \in \mathbb{R}^d$. The Euclidean distance between a query $\mathbf{q}$ and $\mathbf{x}_i$ is
+**Distance.** Training data are $(\mathbf{x}^{(i)}, y^{(i)})$ for $i = 1, \dots, m$, each with $n$ features. The straight-line (Euclidean) distance between a query $\mathbf{q}$ and $\mathbf{x}^{(i)}$ is
 
-$$\lVert\mathbf{q} - \mathbf{x}_i\rVert = \sqrt{\sum_{j=1}^d (q_j - x_{ij})^2}.$$
+$$\lVert\mathbf{q} - \mathbf{x}^{(i)}\rVert = \sqrt{\sum_{j=1}^n (q_j - x_j^{(i)})^2}.$$
 
 **Neighbourhood.** Sort the training points by distance to $\mathbf{q}$ and let $N_k(\mathbf{q})$ be the indices of the first $k$. Only the order matters, and squaring preserves order for non-negative numbers, so we can rank by squared distance and never take the square root.
 
 **Prediction.** For classification with classes $c = 1, \dots, C$, estimate the probability of each class as the fraction of neighbours that have it, then predict the most common:
 
-$$\hat{P}(y = c \mid \mathbf{q}) = \frac{1}{k}\sum_{i \in N_k(\mathbf{q})} \mathbb{1}[y_i = c], \qquad \hat{y} = \arg\max_c \hat{P}(y = c \mid \mathbf{q}).$$
+$$\hat{P}(y = c \mid \mathbf{q}) = \frac{1}{k}\sum_{i \in N_k(\mathbf{q})} \mathbb{1}[y^{(i)} = c], \qquad \hat{y} = \arg\max_c \hat{P}(y = c \mid \mathbf{q}).$$
 
-$\mathbb{1}[\cdot]$ is 1 when the condition holds and 0 otherwise. For regression, average the targets: $\hat{y} = \tfrac1k\sum_{i\in N_k(\mathbf{q})} y_i$.
+$\mathbb{1}[\cdot]$ is 1 when the condition holds and 0 otherwise. For regression, average the targets: $\hat{y} = \tfrac1k\sum_{i\in N_k(\mathbf{q})} y^{(i)}$.
 
-**All distances with one matrix product.** For $m$ queries and $n$ training points, looping over all pairs is slow in Python. Expand the square:
+**All distances with one matrix product.** For many queries at once, looping over all pairs is slow in Python. Expand the square:
 
 $$\lVert\mathbf{q} - \mathbf{x}\rVert^2 = (\mathbf{q} - \mathbf{x})^\top(\mathbf{q} - \mathbf{x}) = \lVert\mathbf{q}\rVert^2 + \lVert\mathbf{x}\rVert^2 - 2\,\mathbf{q}^\top\mathbf{x}.$$
 
-Stacking queries as rows of $Q$ and training points as rows of $X$, the cross terms for every pair form the single product $QX^\top$. Rounding can make the result very slightly negative when $\mathbf{q} \approx \mathbf{x}$, so it is clipped at 0.
+Stacking the queries as rows of $Q$ and the training points as rows of $X$, the cross terms for every pair form the single product $QX^\top$ (`a @ b.T` in the code). This is the step that replaces the beginner lesson's loop over pairs. Rounding can make the result very slightly negative when $\mathbf{q} \approx \mathbf{x}$, so it is clipped at 0.
 
-**Why it works, and the cost.** As $n$ grows with $k$ growing too, but much more slowly ($k \to \infty$, $k/n \to 0$), the neighbours of $\mathbf{q}$ crowd ever closer to it. Their labels then become a sample from $P(y \mid \mathbf{q})$ itself, so $\hat{P}$ converges to the true class probabilities. Even 1-NN has a guarantee. Cover and Hart (1967) proved that, as $n \to \infty$, its error rate is at most twice the lowest error any classifier could achieve (the *Bayes error*). The cost is at prediction time: each query computes $n$ distances in $d$ dimensions, which is $O(nd)$ work and requires keeping the whole training set.
+**Why it works, and the cost.** As $m$ grows with $k$ growing too, but much more slowly ($k \to \infty$, $k/m \to 0$), the neighbours of $\mathbf{q}$ crowd ever closer to it. Their labels then become a sample from $P(y \mid \mathbf{q})$ itself, so $\hat{P}$ converges to the true class probabilities. Even 1-NN has a guarantee. Cover and Hart (1967) proved that, as $m \to \infty$, its error rate is at most twice the lowest error any classifier could achieve (the *Bayes error*). The cost is at prediction time: each query computes $m$ distances in $n$ dimensions, which is $O(mn)$ work and requires keeping the whole training set.
 
-**The curse of dimensionality.** How local is a neighbourhood? Take points spread uniformly in the unit cube $[0, 1]^d$. A smaller cube with edge length $\ell$ has volume $\ell^d$, so it contains a fraction $\ell^d$ of the data. To capture a fraction $r$ we need
+**The curse of dimensionality.** How local is a neighbourhood? Take points spread uniformly in the unit cube $[0, 1]^n$. A smaller cube with edge length $\ell$ has volume $\ell^n$, so it contains a fraction $\ell^n$ of the data. To capture a fraction $r$ we need
 
-$$\ell = r^{1/d}.$$
+$$\ell = r^{1/n}.$$
 
-With $d = 2$, the nearest 1% of the data lies in a square of edge $0.01^{1/2} = 0.1$, which is genuinely local. With $d = 10$, it needs edge $0.01^{1/10} \approx 0.63$, covering most of the range of every feature. "Nearest" stops meaning "similar". Example 1 below shows the consequence.
+With $n = 2$, the nearest 1% of the data lies in a square of edge $0.01^{1/2} = 0.1$, which is genuinely local. With $n = 10$, it needs edge $0.01^{1/10} \approx 0.63$, covering most of the range of every feature. "Nearest" stops meaning "similar". Example 1 below shows the consequence.
 
 ## Code walkthrough
 
 | Equation | Code | Lines |
 |---|---|---|
-| $\lVert\mathbf{q}\rVert^2 + \lVert\mathbf{x}\rVert^2 - 2\mathbf{q}^\top\mathbf{x}$ for all pairs | `(A**2).sum(axis=1)[:, None] + (B**2).sum(axis=1)[None, :] - 2 * A @ B.T` | [18](model.py#L18) |
-| clip rounding error at 0 | `np.maximum(sq, 0.0)` | [19](model.py#L19) |
-| labels as $0, \dots, C-1$ | `np.unique(self.y, return_inverse=True)` | [34](model.py#L34) |
-| leave-one-out: a point is not its own neighbour | `np.fill_diagonal(d2, np.inf)` | [46](model.py#L46) |
-| $N_k(\mathbf{q})$: first $k$ after sorting by distance | `np.argsort(d2, axis=1, kind="stable")[:, : self.k]` | [47](model.py#L47) |
-| distances, only for the $k$ returned | `np.sqrt(np.take_along_axis(d2, idx, axis=1))` | [48](model.py#L48) |
-| $\hat{P}(y = c \mid \mathbf{q}) = \frac1k\sum_{i\in N_k}\mathbb{1}[y_i = c]$ | `np.bincount(row, minlength=n_classes)` then `counts / self.k` | [53-56](model.py#L53-L56) |
-| regression: $\frac1k\sum_{i\in N_k} y_i$ | `self.y[idx].mean(axis=1)` | [61](model.py#L61) |
-| $\hat{y} = \arg\max_c \hat{P}$ | `np.argmax(self.predict_proba(...), axis=1)` | [63](model.py#L63) |
+| $\lVert\mathbf{q}\rVert^2 + \lVert\mathbf{x}\rVert^2 - 2\,\mathbf{q}\cdot\mathbf{x}$ for all pairs | `a_sq = np.sum(a ** 2, axis=1)[:, None]` and `sq = a_sq + b_sq - 2 * a @ b.T` | [37-39](model.py#L37-L39) |
+| clip rounding error at 0 | `return np.maximum(sq, 0.0)` | [42](model.py#L42) |
+| leave-one-out: a point is not its own neighbour | `np.fill_diagonal(sq, np.inf)` | [53](model.py#L53) |
+| $N_k(\mathbf{q})$: the first $k$ after sorting by distance | `nearest = np.argsort(sq, axis=1, kind="stable")[:, :k]` | [57](model.py#L57) |
+| distances, only for the $k$ returned | `distances = np.sqrt(np.take_along_axis(sq, nearest, axis=1))` | [58](model.py#L58) |
+| labels as $0, \dots, C-1$ | `classes, label_index = np.unique(y_train, return_inverse=True)` | [68](model.py#L68) |
+| $\hat{P}(y = c \mid \mathbf{q}) = \frac1k\sum_{i\in N_k}\mathbb{1}[y^{(i)} = c]$ | `shares[:, c] = np.sum(votes == c, axis=1)`, then `shares /= k` | [74-77](model.py#L74-L77) |
+| $\hat{y} = \arg\max_c \hat{P}$ | `return classes[np.argmax(shares, axis=1)]` | [86](model.py#L86) |
+| regression: $\frac1k\sum_{i\in N_k} y^{(i)}$ | `return np.mean(y_train[nearest], axis=1)` | [92](model.py#L92) |
+
+`[:, None]` turns a list of numbers into a single column, and `[None, :]` into a single row. Adding a column to a row gives a whole table (NumPy calls this *broadcasting*), which is how every pair gets its $\lVert\mathbf{q}\rVert^2 + \lVert\mathbf{x}\rVert^2$ at once.
 
 Two tie rules are defined explicitly, because they change the answer:
 - **Equal distances:** the stable sort keeps training-set order.
@@ -103,25 +122,26 @@ assert raw < 0.55 and scaled > 0.95
 
 ```python
 import numpy as np
-from model import KNN
+from model import knn_regress
 
-x = np.linspace(0, 1, 50)[:, None]
-model = KNN(5, task="regress").fit(x, 2 * x[:, 0])
-print(model.predict(np.array([[2.0], [10.0]])))              # [1.918 1.918]
-assert np.allclose(model.predict(np.array([[2.0], [10.0]])), 1.918, atol=1e-3)
+x_train = np.linspace(0, 1, 50)[:, None]
+y_train = 2 * x_train[:, 0]
+far_away = np.array([[2.0], [10.0]])
+print(knn_regress(x_train, y_train, far_away, 5))           # [1.918 1.918]
+assert np.allclose(knn_regress(x_train, y_train, far_away, 5), 1.918, atol=1e-3)
 ```
 
 **4. Large k with a rare class: the minority disappears.** With 10% positives, a neighbourhood of 101 points almost always has a negative majority, so k-NN never predicts positive. Accuracy is 90.6%, exactly the share of negatives, and recall is zero. Small k finds 79% of positives.
 
 ```python
 import numpy as np
-from model import KNN
+from model import knn_classify
 
 rng = np.random.default_rng(0)
 y = (rng.random(500) < 0.1).astype(int)
 X = rng.normal(size=(500, 2)) + 2.0 * y[:, None]             # positives shifted by 2 std
 for k in (5, 101):
-    pred = KNN(k).fit(X, y).predict(X, exclude_self=True)
+    pred = knn_classify(X, y, X, k, exclude_self=True)
     print(k, (pred == y).mean(), pred[y == 1].mean())        # 5: 0.964 0.79   101: 0.906 0.0
 assert pred.sum() == 0 and np.isclose((pred == y).mean(), 1 - y.mean())
 ```
@@ -132,7 +152,7 @@ assert pred.sum() == 0 and np.isclose((pred == y).mean(), 1 - y.mean())
 - **"k-NN has no parameters, so it cannot overfit."** It stores all $n$ training points, which act as its parameters, and k controls how closely it follows them. At k = 1 it overfits as hard as any model can.
 - **"Use an odd k to avoid ties."** That only works for two classes. With three or more, an odd k can still give tied votes (for example 2-2-1 with k = 5), so you need an explicit tie rule like the one in `predict`.
 - **"Scaling features is optional cleaning."** It changes the model. Every choice of scaling defines a different distance, so it is as much a modelling decision as k (example 2).
-- **"k-NN is fast because it does no training."** The work moves to prediction: $O(nd)$ per query. Tree and hashing indexes help in low dimensions, but in high dimensions they lose most of their advantage, for the same reason as example 1.
+- **"k-NN is fast because it does no training."** The work moves to prediction: $O(mn)$ per query. Tree and hashing indexes help in low dimensions, but in high dimensions they lose most of their advantage, for the same reason as example 1.
 
 ## Further reading
 

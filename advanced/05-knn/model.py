@@ -1,72 +1,106 @@
-"""k-nearest neighbours for classification and regression. NumPy only.
-
-Training stores the data. To predict at a query point x:
-  1. compute the distance from x to every training point
-  2. take the k closest
-  3. classification: majority vote of their labels; regression: mean of their targets
-"""
-
 import numpy as np
 
 
-def pairwise_sq_distances(A, B):
-    """||a_i - b_j||^2 for every pair, using ||a||^2 + ||b||^2 - 2 a.b (one matrix product).
+def main():
+    # Load our data set (the fruits from beginner lesson 06)
+    # each row is one fruit: [width in cm, height in cm]
+    x_train = np.array([[7.0, 7.0],
+                        [7.5, 7.2],
+                        [6.8, 6.5],
+                        [5.5, 8.5],
+                        [6.0, 9.0],
+                        [5.0, 8.1]])   #features
+    y_train = np.array([0, 0, 0, 1, 1, 1])   #target value: 0 = apple, 1 = lemon
 
-    Rounding can make the expansion slightly negative for (near-)identical points,
-    so clip at 0.
-    """
-    sq = (A**2).sum(axis=1)[:, None] + (B**2).sum(axis=1)[None, :] - 2 * A @ B.T
+    # three new fruits to name, all at once
+    x_new = np.array([[6.2, 7.9],
+                      [6.5, 7.2],
+                      [5.0, 7.0]])
+
+    # some k-NN settings
+    k = 3
+
+    # run k-NN
+    shares, classes = vote_shares(x_train, y_train, x_new, k)
+    predictions = knn_classify(x_train, y_train, x_new, k)
+
+    print(f"share of the {k} nearest votes for [apple, lemon]:\n{np.round(shares, 3)}")
+    print(f"predictions (0 = apple, 1 = lemon): {predictions}")
+    print(f"leave-one-out error with k = {k}: {leave_one_out_error(x_train, y_train, k):.3f}")
+
+
+def pairwise_sq_distances(a, b):
+    # Squared distance from every row of a to every row of b, shape (rows of a, rows of b).
+    # The beginner version looped over pairs. Expanding the square,
+    #   ||p - q||^2 = ||p||^2 + ||q||^2 - 2 p . q,
+    # turns every cross term p . q into ONE matrix product, a @ b.T.
+    a_sq = np.sum(a ** 2, axis=1)[:, None]    # [:, None] makes it a column, so it adds across rows
+    b_sq = np.sum(b ** 2, axis=1)[None, :]    # [None, :] makes it a row, so it adds down columns
+    sq = a_sq + b_sq - 2 * a @ b.T
+
+    # Rounding can make a distance of 0 come out as a tiny negative number; clip it to 0
     return np.maximum(sq, 0.0)
 
 
-class KNN:
-    """task="classify" (majority vote) or task="regress" (mean of neighbours)."""
+def find_nearest(x_train, x_query, k, exclude_self=False):
+    # For each query row: the positions of its k nearest training rows (nearest first)
+    # and their distances.
+    sq = pairwise_sq_distances(x_query, x_train)
 
-    def __init__(self, k=5, task="classify"):
-        self.k = k
-        self.task = task
+    # Leave-one-out: when the queries ARE the training rows, stop each row counting
+    # itself as a neighbour by making its distance to itself infinite
+    if exclude_self:
+        np.fill_diagonal(sq, np.inf)
 
-    def fit(self, X, y):
-        self.X = np.asarray(X, dtype=float)
-        self.y = np.asarray(y)
-        if self.task == "classify":
-            # Store labels as 0..C-1 so votes can be counted with bincount.
-            self.classes_, self.y_index = np.unique(self.y, return_inverse=True)
-        return self
+    # argsort sorts each row by distance; "stable" keeps training order when two
+    # distances are equal, so ties are always broken the same way
+    nearest = np.argsort(sq, axis=1, kind="stable")[:, :k]
+    distances = np.sqrt(np.take_along_axis(sq, nearest, axis=1))
 
-    def kneighbors(self, X, exclude_self=False):
-        """Indices and distances of the k nearest training points, nearest first.
-
-        Ties in distance are broken by training-set order (stable sort).
-        exclude_self=True assumes X is the training set and skips each point itself,
-        which gives leave-one-out predictions.
-        """
-        d2 = pairwise_sq_distances(np.asarray(X, dtype=float), self.X)
-        if exclude_self:
-            np.fill_diagonal(d2, np.inf)
-        idx = np.argsort(d2, axis=1, kind="stable")[:, : self.k]
-        return idx, np.sqrt(np.take_along_axis(d2, idx, axis=1))
-
-    def predict_proba(self, X, exclude_self=False):
-        """Fraction of the k neighbours in each class, shape (n_queries, n_classes)."""
-        idx, _ = self.kneighbors(X, exclude_self)
-        votes = self.y_index[idx]                              # (n_queries, k)
-        n_classes = len(self.classes_)
-        counts = np.stack([np.bincount(row, minlength=n_classes) for row in votes])
-        return counts / self.k
-
-    def predict(self, X, exclude_self=False):
-        if self.task == "regress":
-            idx, _ = self.kneighbors(X, exclude_self)
-            return self.y[idx].mean(axis=1)
-        # argmax returns the first maximum, so a tied vote goes to the smallest label.
-        return self.classes_[np.argmax(self.predict_proba(X, exclude_self), axis=1)]
+    return nearest, distances   # both shape (number of queries, k)
 
 
-def leave_one_out_error(X, y, k, task="classify"):
-    """Predict each training point from the other n-1, and average the error."""
-    model = KNN(k, task).fit(X, y)
-    pred = model.predict(X, exclude_self=True)
+def vote_shares(x_train, y_train, x_query, k, exclude_self=False):
+    # The share of the k nearest neighbours in each class: an estimate of P(class | x)
+    nearest, distances = find_nearest(x_train, x_query, k, exclude_self)
+
+    # np.unique gives the class names in order, and each label as 0, 1, 2, ...
+    classes, label_index = np.unique(y_train, return_inverse=True)
+    votes = label_index[nearest]                  # the label of every neighbour
+
+    # Count the votes for each class, for each query
+    shares = np.zeros((x_query.shape[0], classes.shape[0]))
+    for c in range(classes.shape[0]):
+        shares[:, c] = np.sum(votes == c, axis=1)
+    # Divide by k (rather than multiply by 1/k): 3/7 and 3 * (1/7) can differ in the
+    # last binary digit, and dividing gives exactly the numbers scikit-learn gives
+    shares /= k
+
+    return shares, classes
+
+
+def knn_classify(x_train, y_train, x_query, k, exclude_self=False):
+    # The class with the biggest share wins. argmax returns the FIRST biggest, so a
+    # tied vote goes to the smaller class label (scikit-learn does the same).
+    shares, classes = vote_shares(x_train, y_train, x_query, k, exclude_self)
+    return classes[np.argmax(shares, axis=1)]
+
+
+def knn_regress(x_train, y_train, x_query, k, exclude_self=False):
+    # For numbers instead of classes: the average target of the k nearest neighbours
+    nearest, distances = find_nearest(x_train, x_query, k, exclude_self)
+    return np.mean(y_train[nearest], axis=1)
+
+
+def leave_one_out_error(x, y, k, task="classify"):
+    # Predict each training example from all the others, then measure how wrong we were.
+    # This is a fair test on unseen data without setting any data aside.
     if task == "regress":
-        return np.mean((pred - y) ** 2)
-    return np.mean(pred != y)
+        predictions = knn_regress(x, y, x, k, exclude_self=True)
+        return np.mean((predictions - y) ** 2)
+    predictions = knn_classify(x, y, x, k, exclude_self=True)
+    return np.mean(predictions != y)
+
+
+if __name__ == "__main__":
+    main()

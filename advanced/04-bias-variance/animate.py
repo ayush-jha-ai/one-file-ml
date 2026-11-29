@@ -21,7 +21,7 @@ FLOOR = 1e-6                                                   # bottom of the l
 
 # Left: real simulated fits. Right: exact bias^2 and variance (no simulation noise).
 preds = {d: simulate(d, N, NOISE, x_plot, n_datasets=200, x_fixed=x_fixed) for d in DEGREES}
-exact = [exact_bias_variance(x_fixed, x_plot, d, NOISE) for d in DEGREES]
+exact = [exact_bias_variance(x_fixed, x_plot, d, NOISE, 0.0) for d in DEGREES]
 bias_sq = np.array([b.mean() for b, _ in exact])
 variance = np.array([v.mean() for _, v in exact])
 total = bias_sq + variance + NOISE**2

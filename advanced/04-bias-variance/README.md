@@ -1,8 +1,25 @@
-# 04 · The bias-variance trade-off
+# 04 · The bias-variance trade-off (advanced)
 
 Split a model's expected error into three parts: being systematically wrong (bias), being sensitive to which data you happened to get (variance), and noise nothing can remove. This is the standard language for underfitting and overfitting.
 
+New to this? Start with beginner lesson [05](../../beginner/05-overfitting/), which shows overfitting and underfitting on five days of ice-cream sales. This version splits the error into its three parts exactly.
+
 ![Left: 25 polynomial fits, each trained on a different noisy sample of the same curve, with their average. As the degree rises from 0 to 12 the average fit closes in on the truth while the individual fits spread out. Right: exact bias squared falling, variance rising, and their sum making a U shape above the noise floor.](demo.gif)
+
+## Run it
+
+```bash
+python model.py
+```
+
+```
+noise^2 (no model can beat this): 0.0900
+degree 1: bias^2 0.1979   variance 0.0090   total 0.2969
+degree 3: bias^2 0.0045   variance 0.0184   total 0.1129
+degree 9: bias^2 0.0000   variance 0.0699   total 0.1599
+```
+
+A straight line (degree 1) is mostly bias; degree 9 is mostly variance; degree 3 has the smallest total.
 
 ## Intuition
 
@@ -32,39 +49,39 @@ $$\boxed{\ \mathbb{E}\big[(y - \hat{f}_D(x))^2\big] = \underbrace{\big(f(x) - \b
 
 Averaging over test points $x$ gives the numbers in the animation. No assumption was made about the model; the derivation only needs squared error and test noise independent of the training set.
 
-**An exact formula for linear models.** Polynomial least squares (with or without a ridge penalty) predicts by a fixed linear combination of the training labels: $\hat{f}(x) = \mathbf{h}(x)^\top\mathbf{y}$, where $\mathbf{h}(x)$ depends only on the training inputs, not the labels. Keep the training inputs fixed and redraw only the noise, so that $\mathbf{y} = \mathbf{f} + \boldsymbol\varepsilon$ with $\operatorname{Cov}(\boldsymbol\varepsilon) = \sigma^2 I$. Then
+**An exact formula for linear models.** Polynomial least squares (with or without a ridge penalty) predicts by a fixed weighted sum of the training labels: $\hat{f}(x) = \mathbf{h}(x)\cdot\mathbf{y}$, where $\mathbf{h}(x)$ depends only on the training inputs, not the labels. Keep the training inputs fixed and redraw only the noise, so that $\mathbf{y} = \mathbf{f} + \boldsymbol\varepsilon$ with $\operatorname{Cov}(\boldsymbol\varepsilon) = \sigma^2 I$. Then
 
-$$\bar{f}(x) = \mathbb{E}\big[\mathbf{h}(x)^\top(\mathbf{f} + \boldsymbol\varepsilon)\big] = \mathbf{h}(x)^\top\mathbf{f}, \qquad \operatorname{Var}\big(\hat{f}(x)\big) = \operatorname{Var}\Big(\textstyle\sum_i h_i\varepsilon_i\Big) = \sigma^2\lVert\mathbf{h}(x)\rVert^2,$$
+$$\bar{f}(x) = \mathbb{E}\big[\mathbf{h}(x)\cdot(\mathbf{f} + \boldsymbol\varepsilon)\big] = \mathbf{h}(x)\cdot\mathbf{f}, \qquad \operatorname{Var}\big(\hat{f}(x)\big) = \operatorname{Var}\Big(\textstyle\sum_i h_i\varepsilon_i\Big) = \sigma^2\lVert\mathbf{h}(x)\rVert^2,$$
 
 using the fact that the variance of a sum of independent terms is the sum of their variances. The right-hand panel of the animation uses these exact values, so it has no simulation noise.
 
-**Variance grows with the number of parameters.** For ordinary least squares with $p$ coefficients and $n \ge p$ points, stack the vectors $\mathbf{h}(x_i)^\top$ for the training points into the *hat matrix* $H = \Phi(\Phi^\top\Phi)^{-1}\Phi^\top$, where $\Phi$ is the $n\times p$ feature matrix. $H$ is symmetric and $H^2 = H$, so $\sum_i\lVert\mathbf{h}(x_i)\rVert^2 = \operatorname{tr}(HH^\top) = \operatorname{tr}(H) = \operatorname{tr}\big((\Phi^\top\Phi)^{-1}\Phi^\top\Phi\big) = p$. So the average variance at the training points is
+**Variance grows with the number of weights.** For ordinary least squares with $n$ weights and $m \ge n$ training points, stack the vectors $\mathbf{h}(x^{(i)})$ for the training points into the *hat matrix* $H = X(X^\top X)^{-1}X^\top$, where $X$ is the $m\times n$ matrix of polynomial features. $H$ is symmetric and $H^2 = H$, so $\sum_i\lVert\mathbf{h}(x^{(i)})\rVert^2 = \operatorname{tr}(HH^\top) = \operatorname{tr}(H) = \operatorname{tr}\big((X^\top X)^{-1}X^\top X\big) = n$. (The *trace* $\operatorname{tr}$ is the sum of a matrix's diagonal.) So the average variance at the training points is
 
-$$\frac{1}{n}\sum_{i=1}^n \operatorname{Var}\big(\hat{f}(x_i)\big) = \frac{\sigma^2 p}{n}.$$
+$$\frac{1}{m}\sum_{i=1}^m \operatorname{Var}\big(\hat{f}(x^{(i)})\big) = \frac{\sigma^2 n}{m}.$$
 
-Each extra parameter adds $\sigma^2/n$ of variance, however useless the parameter is. More data divides it down.
+Each extra weight adds $\sigma^2/m$ of variance, however useless the weight is. More data divides it down.
 
 ## Code walkthrough
 
 | Equation | Code | Lines |
 |---|---|---|
-| $y = f(x) + \varepsilon$, $\varepsilon \sim N(0, \sigma^2)$ | `true_function(x) + rng.normal(0, noise, len(x))` | [21](model.py#L21) |
-| polynomial features (Legendre basis, same span as $1, x, \dots, x^p$) | `np.polynomial.legendre.legvander(2 * np.asarray(x) - 1, degree)` | [27](model.py#L27) |
-| least squares; minimum-norm solution when $p > n$ | `np.linalg.lstsq(Phi, y, rcond=None)` | [38](model.py#L38) |
-| ridge: $(\tfrac1n\Phi^\top\Phi + \alpha I)\mathbf{c} = \tfrac1n\Phi^\top\mathbf{y}$ | `np.linalg.solve(Phi.T @ Phi / n + alpha * np.eye(p), Phi.T @ y / n)` | [40](model.py#L40) |
-| $\bar{f}(x) = \mathbb{E}_D[\hat{f}_D(x)]$, estimated by simulation | `preds.mean(axis=0)` | [60](model.py#L60) |
-| bias² $= (\bar{f} - f)^2$ | `np.mean((mean_pred - f) ** 2)` | [61](model.py#L61) |
-| variance $= \mathbb{E}_D[(\hat{f}_D - \bar{f})^2]$ | `np.mean(preds.var(axis=0))` | [62](model.py#L62) |
-| total $=$ bias² $+$ variance $+ \sigma^2$ | `bias_sq + variance + noise**2` | [64](model.py#L64) |
-| rows $\mathbf{h}(x)^\top$ of the linear map $\mathbf{y} \mapsto \hat{f}$ | `features(x_test, degree) @ M` | [72-75](model.py#L72-L75) |
-| exact $\bar{f} = \mathbf{h}^\top\mathbf{f}$, so bias² $= (\mathbf{h}^\top\mathbf{f} - f)^2$ | `(H @ true_function(x_train) - true_function(x_test)) ** 2` | [86](model.py#L86) |
-| exact variance $= \sigma^2\lVert\mathbf{h}(x)\rVert^2$ | `noise**2 * np.sum(H**2, axis=1)` | [87](model.py#L87) |
+| $y = f(x) + \varepsilon$, $\varepsilon \sim N(0, \sigma^2)$ | `y = true_function(x) + rng.normal(0, noise, x.shape[0])` | [33](model.py#L33) |
+| polynomial features (Legendre basis, same curves as $1, x, \dots, x^{\text{degree}}$) | `np.polynomial.legendre.legvander(2 * np.asarray(x) - 1, degree)` | [42](model.py#L42) |
+| least squares; smallest-size solution when $n > m$ | `return np.linalg.lstsq(X, y, rcond=None)[0]` | [54](model.py#L54) |
+| ridge: $(\tfrac1m X^\top X + \lambda I)\mathbf{w} = \tfrac1m X^\top\mathbf{y}$ | `np.linalg.solve(1/m * X.T @ X + lambda_ * np.eye(n), 1/m * X.T @ y)` | [57](model.py#L57) |
+| $\bar{f}(x) = \mathbb{E}_D[\hat{f}_D(x)]$, estimated by simulation | `average_prediction = np.mean(predictions, axis=0)` | [82](model.py#L82) |
+| bias² $= (\bar{f} - f)^2$ | `bias_sq = np.mean((average_prediction - f) ** 2)` | [83](model.py#L83) |
+| variance $= \mathbb{E}_D[(\hat{f}_D - \bar{f})^2]$ | `variance = np.mean(np.var(predictions, axis=0))` | [84](model.py#L84) |
+| total $=$ bias² $+$ variance $+ \sigma^2$ | `"total": bias_sq + variance + noise ** 2}` | [86](model.py#L86) |
+| rows $\mathbf{h}(x)$ of the map $\mathbf{y} \mapsto \hat{f}$ | `M = np.linalg.pinv(X)` and `return polynomial_features(x_test, degree) @ M` | [96-99](model.py#L96-L99) |
+| exact $\bar{f} = \mathbf{h}\cdot\mathbf{f}$, so bias² $= (\mathbf{h}\cdot\mathbf{f} - f)^2$ | `bias_sq = (H @ true_function(x_train) - true_function(x_test)) ** 2` | [107](model.py#L107) |
+| exact variance $= \sigma^2\lVert\mathbf{h}(x)\rVert^2$ | `variance = noise ** 2 * np.sum(H ** 2, axis=1)` | [108](model.py#L108) |
 
-Legendre polynomials are used instead of raw powers $x^k$ because they span exactly the same functions but stay well conditioned. With raw powers on $[0, 1]$, $x^{11}$ and $x^{12}$ are nearly identical columns and the fits lose precision.
+Legendre polynomials are used instead of raw powers $x^k$ because they make exactly the same curves but stay well conditioned. With raw powers on $[0, 1]$, $x^{11}$ and $x^{12}$ are nearly identical columns and the fits lose precision. `np.linalg.pinv` is the *pseudo-inverse*: the matrix that turns $\mathbf{y}$ into the least-squares weights, even when there are more weights than examples.
 
 The tests check:
-- **Fits:** polynomial fits against scikit-learn's `PolynomialFeatures` + `LinearRegression` and `Ridge` (to `1e-8`), and the minimum-norm interpolating fit (to `1e-8`).
-- **Identities:** the decomposition identity (to `1e-12`), and the $\sigma^2 p/n$ identity (to `1e-10`).
+- **Fits:** polynomial fits against scikit-learn's `PolynomialFeatures` + `LinearRegression` and `Ridge` (to `1e-8`), and the smallest-size fit through every point (to `1e-8`).
+- **Identities:** the decomposition identity (to `1e-12`), and the $\sigma^2 n/m$ identity (to `1e-10`).
 - **Simulation:** simulated variance and bias² against the exact formulas, within stated statistical tolerances.
 - **Ridge:** that a stronger penalty lowers variance and raises bias.
 
@@ -82,7 +99,7 @@ x_train = (np.arange(20) + 0.5) / 20
 x_test = np.linspace(0, 1, 400)
 total = {}
 for degree in (3, 19, 300):
-    bias_sq, var = exact_bias_variance(x_train, x_test, degree, noise=0.3)
+    bias_sq, var = exact_bias_variance(x_train, x_test, degree, 0.3, 0.0)
     total[degree] = bias_sq.mean() + var.mean() + 0.3**2
 print(total)                    # {3: 0.113, 19: 2589629.5, 300: 0.138}
 assert total[19] > 1e6 and total[300] < 1.25 * total[3]
@@ -111,7 +128,7 @@ from model import exact_bias_variance
 x_test = np.linspace(0, 1, 400)
 for n in (20, 200, 2000):
     x_train = (np.arange(n) + 0.5) / n
-    bias_sq, var = exact_bias_variance(x_train, x_test, degree=1, noise=0.3)
+    bias_sq, var = exact_bias_variance(x_train, x_test, 1, 0.3, 0.0)
     print(n, round(bias_sq.mean(), 4), round(var.mean(), 5))  # bias² 0.1979 → 0.1978; var 0.009 → 0.00009
     assert bias_sq.mean() > 0.19
 ```
@@ -125,7 +142,7 @@ from model import exact_bias_variance
 x_test = np.linspace(0, 1, 400)
 for n in (20, 1000):
     x_train = (np.arange(n) + 0.5) / n
-    bias_sq, var = exact_bias_variance(x_train, x_test, degree=9, noise=0.3)
+    bias_sq, var = exact_bias_variance(x_train, x_test, 9, 0.3, 0.0)
     print(n, round(bias_sq.mean() + var.mean() + 0.09, 3))     # 0.160, then 0.091
 assert bias_sq.mean() + var.mean() < 0.002
 ```

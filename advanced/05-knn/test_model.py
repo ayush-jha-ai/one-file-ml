@@ -8,7 +8,14 @@ Tolerances:
 
 import numpy as np
 import pytest
-from model import KNN, leave_one_out_error, pairwise_sq_distances
+from model import (
+    find_nearest,
+    knn_classify,
+    knn_regress,
+    leave_one_out_error,
+    pairwise_sq_distances,
+    vote_shares,
+)
 from sklearn.datasets import make_classification, make_regression
 from sklearn.model_selection import LeaveOneOut, cross_val_score
 from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor
@@ -26,11 +33,10 @@ def data():
 def test_classifier_matches_sklearn(data, k):
     X, y, Q = data
     ref = KNeighborsClassifier(k, algorithm="brute").fit(X, y)
-    model = KNN(k).fit(X, y)
-    np.testing.assert_array_equal(model.predict(Q), ref.predict(Q))
-    np.testing.assert_array_equal(model.predict_proba(Q), ref.predict_proba(Q))
+    np.testing.assert_array_equal(knn_classify(X, y, Q, k), ref.predict(Q))
+    np.testing.assert_array_equal(vote_shares(X, y, Q, k)[0], ref.predict_proba(Q))
     ref_dist, ref_idx = ref.kneighbors(Q)
-    idx, dist = model.kneighbors(Q)
+    idx, dist = find_nearest(X, Q, k)
     np.testing.assert_array_equal(idx, ref_idx)
     np.testing.assert_allclose(dist, ref_dist, rtol=0, atol=1e-10)
 
@@ -39,7 +45,7 @@ def test_regressor_matches_sklearn():
     X, y = make_regression(300, 4, noise=5.0, random_state=0)
     Q = np.random.default_rng(1).normal(size=(100, 4))
     ref = KNeighborsRegressor(6, algorithm="brute").fit(X, y)
-    np.testing.assert_allclose(KNN(6, "regress").fit(X, y).predict(Q), ref.predict(Q),
+    np.testing.assert_allclose(knn_regress(X, y, Q, 6), ref.predict(Q),
                                rtol=0, atol=1e-10)
 
 
@@ -60,14 +66,14 @@ def test_distance_expansion_matches_direct():
 
 def test_one_neighbour_memorises_training_set(data):
     X, y, _ = data
-    assert np.mean(KNN(1).fit(X, y).predict(X) == y) == 1.0
+    assert np.mean(knn_classify(X, y, X, 1) == y) == 1.0
 
 
 def test_tied_vote_goes_to_smallest_label():
     X = np.array([[0.0], [1.0], [10.0], [11.0]])
     y = np.array([2, 2, 1, 1])
     # k = 4: two votes each for labels 1 and 2. scikit-learn also picks the smaller label.
-    assert KNN(4).fit(X, y).predict(np.array([[5.0]]))[0] == 1
+    assert knn_classify(X, y, np.array([[5.0]]), 4)[0] == 1
     ref = KNeighborsClassifier(4, algorithm="brute").fit(X, y)
     assert ref.predict(np.array([[5.0]]))[0] == 1
 
