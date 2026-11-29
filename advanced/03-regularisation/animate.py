@@ -10,7 +10,7 @@ from matplotlib.patches import Circle, Polygon
 from model import centre, lasso_alpha_max, path
 from sklearn.datasets import load_diabetes
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # repo root, for plotstyle
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root, for plotstyle
 import plotstyle as ps  # noqa: E402
 
 ps.apply()

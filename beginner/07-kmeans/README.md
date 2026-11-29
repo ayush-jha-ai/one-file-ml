@@ -81,4 +81,4 @@ In the code: [line 89](kmeans.py#L89), `cost += squared_distance(x[i], centroids
 
 ## Next
 
-Lesson 08 finds the single most useful direction to look at data from. The [advanced version](../../06-kmeans/) covers smarter starting centroids (k-means++) and data where k-means fails.
+Lesson 08 finds the single most useful direction to look at data from. The [advanced version](../../advanced/06-kmeans/) covers smarter starting centroids (k-means++) and data where k-means fails.

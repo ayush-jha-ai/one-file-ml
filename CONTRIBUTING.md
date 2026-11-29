@@ -1,72 +1,95 @@
 # Contributing
 
-Thank you for helping. This repo values correctness and clarity over coverage, so a new concept is accepted only when it meets the same standard as the existing twelve. This page is the complete checklist. `make all` checks most of it automatically.
+Thank you for helping. This repo is for complete beginners first, so clarity beats cleverness every time. If a lesson confused you, that is worth an issue on its own. This page is the complete checklist; `make all` checks most of it automatically.
 
 ## Kinds of contribution
 
-- **A new concept.** Open an issue first, with a one-paragraph case for why it belongs among the core ideas, so effort is not wasted.
-- **An extra "where it breaks" example** for an existing concept. It must be runnable, end in assertions, and show something the existing examples do not.
-- **A translation** of a concept README. Put it in `translations/<language-code>/<concept-folder>.md`. Keep the code blocks unchanged so they still run.
-- **A correction.** If a derivation, number or citation is wrong, open an issue or a pull request. These take priority over everything else.
+- **A clearer explanation** in a beginner lesson. If you had to read something twice, others will too.
+- **A new "Try it yourself" row:** a change to `main()`, what it prints, and why. The printout must come from running the code.
+- **A new beginner lesson.** Open an issue first, with a paragraph on why it belongs in the learning path and where.
+- **A translation** of a lesson README, in `translations/<language-code>/<lesson-folder>.md`. Keep code blocks, formulas and line links unchanged.
+- **Improvements to the advanced versions** in `advanced/`.
+- **A correction.** A wrong formula, number or link takes priority over everything else.
 
 ## Setting up
 
 ```bash
 python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-make all          # ruff, every test (including README examples), all GIFs
+make all          # ruff, every test, and every animation
 ```
 
-## The per-concept template
+## Beginner lessons
 
-A concept lives in a folder named `NN-short-name/` (two digits, lower case, hyphens) containing exactly these files.
+A lesson lives in `beginner/NN-short-name/` (two digits, lower case, hyphens) and contains exactly these files:
 
-### `model.py`
+| File | What it is |
+|---|---|
+| `<topic>.py`, for example `linear_regression.py` | the lesson code |
+| `test_<topic>.py` | checks, kept out of the lesson so the lesson stays easy to read |
+| `animate.py` | makes `demo.gif` from the lesson's own functions |
+| `demo.gif` | the animation |
+| `README.md` | the explanation |
 
-- NumPy only. No other imports, including the standard library's `math` (use `np`). The test suite enforces this.
-- At most 150 lines, readable from top to bottom. Helper functions come before the code that uses them.
-- Classes at most one level deep (no inheritance hierarchies).
-- A module docstring that states the model, the loss and the update rule in plain text.
-- Comments explain *why* or name the equation a line implements. Do not narrate the obvious.
-- Deterministic: anything random takes a `seed` or a `numpy.random.Generator`.
+### The lesson code
 
-### `test_model.py`
+Copy the shape of [`beginner/01-linear-regression/linear_regression.py`](beginner/01-linear-regression/linear_regression.py).
 
-- Compare against scikit-learn or PyTorch (float64) on fixed seeds.
-- The module docstring lists every tolerance and what it applies to.
-- **Never loosen a tolerance to make a test pass.** If the implementation does not match, find out why:
-  - a bug: fix it;
-  - a documented difference in the reference (scikit-learn stores tree inputs as float32 and breaks exact ties in a random feature order, for example): handle it openly and test the difference itself, as concepts 08 and 10 do;
-  - randomness that cannot be matched draw for draw: test statistically and justify the tolerance with a standard error, as concept 09 does.
-- Include `test_readme_examples_run(run_readme)`, which executes every `python` code block in the README.
+- `import numpy as np` only.
+- `main()` comes first, straight after the import, so the reader sees the whole story before the details. Its blocks, each with a short comment:
+  - `# Load our data set`: 3 to 6 hand-written examples, each line with an inline comment saying what it is (`#features`, `#target value`);
+  - `# initialize parameters`;
+  - the settings block (`# some gradient descent settings`, or `# some k-NN settings`, and so on);
+  - `# run ...`, unpacking every return value;
+  - an f-string `print` of the result.
+- Helper functions below `main()`, one job each, in the order they build on each other: for example `cost_function`, `gradient_function`, `gradient_descent`.
+- Names: `x_train`, `y_train`, `x`, `y`, `w`, `b`, `w_init`, `b_init`, `w_final`, `b_final`, `m = x.shape[0]`, `f_wb`, `dj_dw`, `dj_db`, `alpha`, `iterations`, `cost_history`, `parameters_history`.
+- Explicit `for i in range(m):` loops. No vectorising in the main version. A vectorised version may follow as a clearly labelled extra.
+- Add with `+=`, then scale afterwards (`dj_dw *= 1/m`), so each line matches one piece of the formula. Write updates exactly like the maths: `w = w - alpha * dj_dw`.
+- No classes, type hints, decorators, argparse, logging, list comprehensions or clever one-liners.
+- Short plain-English comments above each block. Explain every new symbol the first time it appears.
+- Start with the simplest version: one feature before several.
+- End with `if __name__ == "__main__":` and `main()`.
+- Run it and check the printout is sensible. If it looks wrong, fix the code, not the comment.
 
-### `animate.py`
+### The lesson README
 
-- Writes `demo.gif` next to itself using the shared `plotstyle.py` at the repository root (`ps.apply()` and `ps.save_gif(...)`).
-- At most 8 seconds (`save_gif` refuses to write longer) and under 3 MB.
-- Light background, large type, readable at phone width. Use the categorical colours in order: `ps.BLUE`, `ps.ORANGE`, `ps.AQUA`. More than three series in one scatter means the picture needs rethinking.
-- It must show the algorithm learning or operating, not a static result.
-- Look at a few frames yourself before submitting. Check for overlapping labels and anything that runs off the axes.
+In this order:
 
-### `README.md`
+1. `# NN · Title`, then **one sentence** with an everyday example (guessing house prices from size).
+2. The GIF, with alt text that says what happens in it.
+3. `## Run it`: the command and its exact printout.
+4. `## The maths, one piece at a time`: for each formula, first say in words what it means, then show the formula, then point to the exact line, like this: `` [line 36](linear_regression.py#L36), `cost += (f_wb - y[i]) ** 2` ``. The quoted code must be on the same line of the README as the link; the tests check that it really is on that line of the code.
+5. `## Try it yourself`: a table of changes to `main()`, what you will see, and why. Every printout must come from running the code.
+6. `## Words to know`: a short glossary.
+7. `## Next`: the next lesson, and a link to the advanced version.
 
-These sections, in this order (the test suite checks the order):
+Cut any maths a beginner does not need for the idea. Short sentences. UK spelling. No em dashes. Never "simply", "obviously" or "trivially". No hype words.
 
-1. `# NN · Title`, then **one sentence**: what this solves and why it matters.
-2. The GIF, with alt text that describes what happens in it.
-3. `## Intuition`: at most 120 words. Define every technical term you use.
-4. `## The maths`: standard notation, written so a strong A-level student can follow it. Show every step a beginner would get stuck on: expand the square, state the chain rule, say why a cross term vanishes.
-5. `## Code walkthrough`: a table with one row per equation. Each row has the equation, the exact code in backticks, and a link such as `[21](model.py#L21)`. The test suite checks that each link points at a line containing the quoted code. After the table, say what the tests compare against and to what tolerance.
-6. `## Where it breaks`: 2 to 4 failure modes. Each one has a bold one-line claim, a short explanation, and a runnable code block that ends in `assert` statements confirming the claim. Every number in the prose must come from running the code.
-7. `## Common mistakes`: 3 to 5 misconceptions learners actually have, each in the form **"the wrong belief"** followed by the correct mental model.
-8. `## Further reading`: only real, well-known sources such as original papers and standard textbooks, with authors, title, venue and year. If you are not certain a source exists exactly as cited, leave it out. Never invent a citation.
+### The test file
 
-## Writing style
+- Compare the lesson's answer with scikit-learn or PyTorch on the same data.
+- Include the README check:
 
-- Plain UK English: *optimise*, *regularisation*, *behaviour*.
-- Direct and specific. Prefer a number to an adjective.
-- No hype ("revolutionary", "deep dive", "unlock" and similar are rejected by the tests), no emojis, no filler sentences.
-- Every formula in the README must match the code. Read them side by side before submitting.
+```python
+def test_readme(check_lesson_readme):
+    assert check_lesson_readme(__file__, "linear_regression.py") >= 10
+```
+
+### The animation
+
+- Use the shared `plotstyle.py` (`ps.apply()`, `ps.save_gif(...)`), so every GIF looks like part of one set.
+- At most 8 seconds and under 3 MB. Light background, large text, plain numbers on axes (1, 10, 100, not 10²).
+- Use the lesson's own functions, so the picture shows the code the reader is studying.
+- Look at a few frames before submitting, for overlapping labels and anything cut off.
+
+## Advanced versions
+
+Each folder in `advanced/` has `model.py` (NumPy only, under 150 lines), `test_model.py`, `animate.py`, `demo.gif` and a README with these sections, in order: Intuition, The maths, Code walkthrough, Where it breaks, Common mistakes, Further reading.
+
+- Tests compare against scikit-learn or PyTorch and list every tolerance in the module docstring. Never loosen a tolerance to make a test pass: find out why it fails, and if the reference library differs for a documented reason, test that difference openly.
+- Every "where it breaks" example is runnable and ends in assertions, because CI runs every code block in every advanced README.
+- Further reading lists only real, well-known sources. If you are not certain a source exists exactly as cited, leave it out.
 
 ## Before opening a pull request
 
@@ -74,4 +97,4 @@ These sections, in this order (the test suite checks the order):
 make all
 ```
 
-This runs ruff, every test (including every README example and the repository standards checks), and regenerates every GIF. If a GIF changes that you did not mean to change, find out why. Generation is deterministic.
+This runs ruff, every test (including the README checks and the repository standards checks) and regenerates every GIF. Generation is deterministic, so if a GIF changes that you did not mean to change, find out why.

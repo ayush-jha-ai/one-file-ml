@@ -70,4 +70,4 @@ In the code: [line 83](knn.py#L83) collects each neighbour's vote, `votes.append
 
 ## Next
 
-Lesson 07 groups things together without any labels at all. The [advanced version](../../05-knn/) shows why "closest" stops meaning much when there are hundreds of features.
+Lesson 07 groups things together without any labels at all. The [advanced version](../../advanced/05-knn/) shows why "closest" stops meaning much when there are hundreds of features.

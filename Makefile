@@ -1,5 +1,5 @@
 PYTHON ?= python
-CONCEPTS := $(sort $(wildcard [0-9][0-9]-* beginner/[0-9][0-9]-*))
+CONCEPTS := $(sort $(wildcard advanced/[0-9][0-9]-* beginner/[0-9][0-9]-*))
 
 .PHONY: test lint gifs all
 

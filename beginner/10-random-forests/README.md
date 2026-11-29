@@ -77,4 +77,4 @@ Neither answer is certainly right. With one example to go on, nobody can be sure
 
 ## Next
 
-Lesson 11 also combines many trees, but builds them one after another, each fixing the last one's mistakes. The [advanced version](../../09-random-forests/) shows why averaging trees helps, and why adding more trees eventually stops helping.
+Lesson 11 also combines many trees, but builds them one after another, each fixing the last one's mistakes. The [advanced version](../../advanced/09-random-forests/) shows why averaging trees helps, and why adding more trees eventually stops helping.

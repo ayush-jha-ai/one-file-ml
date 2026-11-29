@@ -95,4 +95,4 @@ To guess for a new animal, start at the top and follow the answers until you rea
 
 ## Next
 
-Lesson 10 builds many trees and lets them vote. The [advanced version](../../08-decision-trees/) shows a fast way to try every threshold, and a puzzle (XOR) that greedy question-picking cannot see.
+Lesson 10 builds many trees and lets them vote. The [advanced version](../../advanced/08-decision-trees/) shows a fast way to try every threshold, and a puzzle (XOR) that greedy question-picking cannot see.

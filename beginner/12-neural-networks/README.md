@@ -110,4 +110,4 @@ The weights start as small random numbers ([line 19](neural_network.py#L19), `W1
 
 ## Next
 
-Lesson 13 shows attention, the building block of modern language models. The [advanced version](../../11-neural-networks/) builds backpropagation for any calculation, then for whole layers at once with matrices.
+Lesson 13 shows attention, the building block of modern language models. The [advanced version](../../advanced/11-neural-networks/) builds backpropagation for any calculation, then for whole layers at once with matrices.

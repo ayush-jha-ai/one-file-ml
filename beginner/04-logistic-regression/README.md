@@ -109,4 +109,4 @@ Exactly as before: [line 82](logistic_regression.py#L82), `w = w - alpha * dj_dw
 
 ## Next
 
-Lesson 05 shows what happens when a model has too much freedom and starts copying the noise in its data. The [advanced version](../../02-logistic-regression/) covers where the log loss comes from and a much faster method, Newton's method.
+Lesson 05 shows what happens when a model has too much freedom and starts copying the noise in its data. The [advanced version](../../advanced/02-logistic-regression/) covers where the log loss comes from and a much faster method, Newton's method.
