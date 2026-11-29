@@ -47,3 +47,29 @@ def _run_readme_snippets(test_file: str) -> int:
 def run_readme():
     """Fixture form of _run_readme_snippets, so test files need no extra imports."""
     return _run_readme_snippets
+
+
+def _check_lesson_readme(test_file: str, code_name: str) -> int:
+    """For a beginner lesson: every "[line N](code.py#LN)" link must sit in a line of the
+    README that quotes, in backticks, code really found on line N. Also checks the
+    writing rules. Returns the number of links checked."""
+    folder = Path(test_file).parent
+    lines = (folder / code_name).read_text().splitlines()
+    readme = (folder / "README.md").read_text()
+    pattern = re.escape(code_name) + r"#L(\d+)(?:-L(\d+))?"
+    checked = 0
+    for paragraph in readme.split("\n"):
+        for start, end in re.findall(pattern, paragraph):
+            linked = " ".join(lines[int(start) - 1: int(end or start)])
+            quoted = re.findall(r"`([^`]+)`", paragraph)
+            assert any(q in linked for q in quoted), paragraph
+            checked += 1
+    assert "—" not in readme, "no em dashes"
+    for word in ("simply", "obviously", "trivially"):
+        assert word not in readme.lower(), word
+    return checked
+
+
+@pytest.fixture
+def check_lesson_readme():
+    return _check_lesson_readme
