@@ -1,115 +1,164 @@
-"""Gradient boosting with regression trees. NumPy only.
-
-F_0(x) = best constant.  For m = 1..M:
-  r_i = -dL(y_i, F)/dF at F = F_{m-1}(x_i)          (pseudo-residuals: the downhill direction)
-  fit a small regression tree to r                  (its leaves split the data into regions)
-  in each leaf R_j pick the value gamma_j that best lowers the loss there
-  F_m(x) = F_{m-1}(x) + learning_rate * gamma_{leaf(x)}
-
-squared_error: L = (y - F)^2 / 2,  r = y - F,      gamma = mean of r in the leaf
-log_loss:      L = log(1 + e^F) - y F (y in {0,1}), r = y - sigmoid(F),
-               gamma = sum r / sum p (1 - p)        (one Newton step in the leaf)
-"""
-
 import numpy as np
 
 
+def main():
+    # Load our data set (the students from beginner lesson 11)
+    x_train = np.array([[1.0], [2.0], [3.0], [4.0], [5.0], [6.0]])   #features: hours of practice
+    y_train = np.array([20.0, 35.0, 60.0, 70.0, 75.0, 78.0])          #target value: test score
+
+    # some boosting settings
+    # loss: "squared_error" for numbers, "log_loss" for yes/no; max_depth 1 = one-question trees
+    loss = "squared_error"
+    number_of_trees = 50
+    alpha = 3.0e-1
+    max_depth = 1
+
+    # run gradient boosting
+    model = gradient_boosting(x_train, y_train, loss, number_of_trees, alpha, max_depth)
+
+    print(f"first guess for everyone: {model['f_0']:.4f}")
+    print(f"cost after {number_of_trees} trees: {model['cost_history'][-1]:.4f}")
+    print(f"predictions: {np.round(predict(model, x_train), 2)}")
+
+
 def sigmoid(z):
-    return 0.5 * (1 + np.tanh(0.5 * z))       # equals 1 / (1 + e^-z), never overflows
+    # g(z) = 1 / (1 + e^-z), written as 0.5 (1 + tanh(z / 2)), which is the same number
+    # but never overflows for very large or very negative z
+    return 0.5 * (1 + np.tanh(0.5 * z))
 
 
-def best_split(X, r, min_leaf):
-    """Split minimising the children's total squared error of r. Returns (j, threshold)."""
-    n, best, best_sse = len(r), None, np.inf
-    for j in range(X.shape[1]):
-        order = np.argsort(X[:, j], kind="stable")
-        x, rs = X[order, j], r[order]
-        s, s2 = np.cumsum(rs), np.cumsum(rs**2)
-        n_left = np.arange(1, n + 1)
-        sse = (s2 - s**2 / n_left) + ((s2[-1] - s2) - (s[-1] - s) ** 2 / np.maximum(n - n_left, 1))
-        valid = (x[:-1] < x[1:]) & (n_left[:-1] >= min_leaf) & (n - n_left[:-1] >= min_leaf)
+def best_split(x, r, min_leaf):
+    # The question "is x_j <= threshold?" that leaves the smallest total squared error of
+    # the leftovers r on its two sides. Returns (feature, threshold), or None.
+    m = r.shape[0]
+    best = None
+    best_sse = np.inf
+    for j in range(x.shape[1]):
+        order = np.argsort(x[:, j], kind="stable")
+        x_sorted = x[order, j]
+        r_sorted = r[order]
+
+        # Running totals give every cut's error at once (see advanced 08):
+        # sum of (r - mean)^2 = sum of r^2 - (sum of r)^2 / count, for each side
+        s = np.cumsum(r_sorted)
+        s2 = np.cumsum(r_sorted ** 2)
+        m_left = np.arange(1, m + 1)
+        sse = (s2 - s ** 2 / m_left) + ((s2[-1] - s2) - (s[-1] - s) ** 2 / np.maximum(m - m_left, 1))
+
+        valid = (x_sorted[:-1] < x_sorted[1:]) & (m_left[:-1] >= min_leaf) & (m - m_left[:-1] >= min_leaf)
         if np.any(valid):
             i = np.flatnonzero(valid)[np.argmin(sse[:-1][valid])]
             if sse[i] < best_sse:
-                best, best_sse = (j, (x[i] + x[i + 1]) / 2), sse[i]
+                best = (j, (x_sorted[i] + x_sorted[i + 1]) / 2)
+                best_sse = sse[i]
     return best
 
 
-def grow(X, r, rows, depth, max_depth, min_leaf, leaves):
-    """Regression tree on residuals r. Leaves are numbered in `leaves` (lists of row indices)."""
+def grow(x, r, rows, depth, max_depth, min_leaf, leaves):
+    # A small regression tree on the leftovers r. Each leaf is numbered, and the list
+    # `leaves` remembers which training rows ended up in each one.
     split = None
-    if depth < max_depth and len(rows) >= 2 and np.ptp(r[rows]) > 0:
-        split = best_split(X[rows], r[rows], min_leaf)
+    if depth < max_depth and rows.shape[0] >= 2 and np.ptp(r[rows]) > 0:   # ptp = max - min
+        split = best_split(x[rows], r[rows], min_leaf)
     if split is None:
         leaves.append(rows)
         return {"leaf": len(leaves) - 1}
-    j, t = split
-    go_left = X[rows, j] <= t
-    return {"feature": j, "threshold": t,
-            "left": grow(X, r, rows[go_left], depth + 1, max_depth, min_leaf, leaves),
-            "right": grow(X, r, rows[~go_left], depth + 1, max_depth, min_leaf, leaves)}
+    j, threshold = split
+    go_left = x[rows, j] <= threshold
+    return {"feature": j, "threshold": threshold,
+            "left": grow(x, r, rows[go_left], depth + 1, max_depth, min_leaf, leaves),
+            "right": grow(x, r, rows[~go_left], depth + 1, max_depth, min_leaf, leaves)}
 
 
-def apply(node, X):
-    """Leaf number for every row of X."""
+def apply(node, x):
+    # The leaf number every row of x lands in. Send the whole group of rows down at once.
     if "leaf" in node:
-        return np.full(len(X), node["leaf"])
-    go_left = X[:, node["feature"]] <= node["threshold"]
-    out = np.empty(len(X), dtype=int)
-    out[go_left] = apply(node["left"], X[go_left])
-    out[~go_left] = apply(node["right"], X[~go_left])
-    return out
+        return np.full(x.shape[0], node["leaf"])
+    go_left = x[:, node["feature"]] <= node["threshold"]
+    leaf_numbers = np.zeros(x.shape[0], dtype=int)
+    leaf_numbers[go_left] = apply(node["left"], x[go_left])
+    leaf_numbers[~go_left] = apply(node["right"], x[~go_left])
+    return leaf_numbers
 
 
-class GradientBoosting:
-    def __init__(self, loss="squared_error", n_estimators=100, learning_rate=0.1, max_depth=3,
-                 min_samples_leaf=1):
-        self.loss = loss
-        self.n_estimators = n_estimators
-        self.learning_rate = learning_rate
-        self.max_depth = max_depth
-        self.min_samples_leaf = min_samples_leaf
+def cost_function(y, f, loss):
+    # squared_error: (1/2m) sum of (y - f)^2        log_loss: (1/m) sum of log(1 + e^f) - y f
+    m = y.shape[0]
+    if loss == "squared_error":
+        return 1/(2*m) * np.sum((y - f) ** 2)
+    return 1/m * np.sum(np.logaddexp(0, f) - y * f)
 
-    def fit(self, X, y):
-        X, y = np.asarray(X, dtype=float), np.asarray(y, dtype=float)
-        if self.loss == "squared_error":
-            self.init_ = y.mean()                                 # argmin_c sum (y - c)^2
+
+def gradient_boosting(x, y, loss="squared_error", number_of_trees=100, alpha=0.1, max_depth=3,
+                      min_samples_leaf=1):
+    y = np.asarray(y, dtype=float)
+    m = y.shape[0]
+
+    # The best single number to start from: the average (squared error), or the
+    # log-odds of the share of 1s (log loss)
+    if loss == "squared_error":
+        f_0 = np.mean(y)
+    else:
+        f_0 = np.log(np.mean(y) / (1 - np.mean(y)))
+    f = np.full(m, f_0)
+
+    trees = []
+    cost_history = []
+    for t in range(number_of_trees):
+        # The leftovers r = minus the slope of the loss: y - f, or y - g(f) for log loss
+        if loss == "squared_error":
+            p = None
+            r = y - f
         else:
-            self.init_ = np.log(y.mean() / (1 - y.mean()))        # log-odds of the base rate
-        F = np.full(len(y), self.init_)
-        self.trees = []
-        for _ in range(self.n_estimators):
-            p = sigmoid(F) if self.loss == "log_loss" else None
-            r = y - (p if p is not None else F)                   # negative gradient
-            leaves = []
-            tree = grow(X, r, np.arange(len(y)), 0, self.max_depth, self.min_samples_leaf, leaves)
-            gamma = np.empty(len(leaves))
-            for k, rows in enumerate(leaves):
-                if self.loss == "squared_error":
-                    gamma[k] = r[rows].mean()
-                else:
-                    hess = np.sum(p[rows] * (1 - p[rows]))        # second derivative of the loss
-                    gamma[k] = r[rows].sum() / hess if hess > 1e-150 else 0.0
-            F = F + self.learning_rate * gamma[apply(tree, X)]
-            self.trees.append((tree, gamma))
-        return self
+            p = sigmoid(f)
+            r = y - p
 
-    def staged_decision_function(self, X):
-        """F_m(x) after each round m = 1..M, as a generator."""
-        X = np.asarray(X, dtype=float)
-        F = np.full(len(X), self.init_)
-        for tree, gamma in self.trees:
-            F = F + self.learning_rate * gamma[apply(tree, X)]
-            yield F
+        # Fit a small tree to the leftovers
+        leaves = []
+        tree = grow(x, r, np.arange(m), 0, max_depth, min_samples_leaf, leaves)
 
-    def decision_function(self, X):
-        *_, F = self.staged_decision_function(X)
-        return F
+        # The best value gamma for each leaf: the average leftover (squared error), or
+        # one Newton step, sum of r / sum of p (1 - p) (log loss; see README)
+        gamma = np.zeros(len(leaves))
+        for k in range(len(leaves)):
+            rows = leaves[k]
+            if loss == "squared_error":
+                gamma[k] = np.mean(r[rows])
+            else:
+                hess = np.sum(p[rows] * (1 - p[rows]))     # the second slope in this leaf
+                gamma[k] = np.sum(r[rows]) / hess if hess > 1e-150 else 0.0
 
-    def predict(self, X):
-        F = self.decision_function(X)
-        return F if self.loss == "squared_error" else (F > 0).astype(int)
+        # Add a fraction alpha of this tree to every guess
+        f = f + alpha * gamma[apply(tree, x)]
+        trees.append((tree, gamma))
+        cost_history.append(cost_function(y, f, loss))
 
-    def predict_proba(self, X):
-        p = sigmoid(self.decision_function(X))
-        return np.column_stack([1 - p, p])
+    return {"f_0": f_0, "trees": trees, "alpha": alpha, "loss": loss, "cost_history": cost_history}
+
+
+def staged_scores(model, x):
+    # The model's raw score F(x) after each tree in turn (a list with one array per tree)
+    f = np.full(x.shape[0], model["f_0"])
+    stages = []
+    for tree, gamma in model["trees"]:
+        f = f + model["alpha"] * gamma[apply(tree, x)]
+        stages.append(f)
+    return stages
+
+
+def predict(model, x):
+    # Numbers for squared error; 0/1 for log loss (F > 0 means a chance above 0.5)
+    f = staged_scores(model, x)[-1]
+    if model["loss"] == "squared_error":
+        return f
+    return (f > 0).astype(int)
+
+
+def predict_proba(model, x):
+    # For log loss: the chance of class 0 and class 1 for each example
+    p = sigmoid(staged_scores(model, x)[-1])
+    return np.column_stack([1 - p, p])
+
+
+if __name__ == "__main__":
+    main()

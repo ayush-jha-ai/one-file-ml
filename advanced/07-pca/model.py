@@ -1,66 +1,97 @@
-"""Principal component analysis via the SVD (and, for comparison, the covariance matrix).
-
-Centre the data:  Xc = X - mean.  Sample covariance:  C = Xc^T Xc / (n - 1).
-Principal components = eigenvectors of C, ordered by eigenvalue (variance along them).
-The SVD Xc = U S V^T gives them directly: rows of V^T, with variances S^2 / (n - 1).
-"""
-
 import numpy as np
 
 
+def main():
+    # Load our data set (the children from beginner lesson 08)
+    # each row is one child: [height in m, arm span in m]
+    x_train = np.array([[1.30, 1.28],
+                        [1.38, 1.40],
+                        [1.42, 1.39],
+                        [1.50, 1.53],
+                        [1.25, 1.22],
+                        [1.45, 1.48]])   #features
+
+    # some PCA settings: keep one number per child
+    n_components = 1
+
+    # run PCA exactly, with the SVD (no angle-by-angle search this time)
+    mean, components, variances, ratios = run_pca(x_train, n_components)
+
+    angle = np.degrees(np.arctan2(components[0, 1], components[0, 0]))
+    print(f"first principal component: {np.round(components[0], 4)}, at {angle:.2f} degrees")
+    print(f"share of the spread it keeps: {ratios[0]:.4f}")
+    print(f"each child as one number: {np.round(project(x_train, mean, components)[:, 0], 3)}")
+
+
 def fix_signs(components):
-    """An eigenvector times -1 is still an eigenvector. Make each component's largest
-    absolute entry positive, so results are reproducible."""
-    largest = np.argmax(np.abs(components), axis=1)
-    signs = np.sign(components[np.arange(len(components)), largest])
+    # A direction and its exact opposite (u and -u) describe the same line, so the maths
+    # cannot choose between them. To get the same answer every time, flip each component
+    # so that its biggest entry is positive.
+    biggest = np.argmax(np.abs(components), axis=1)
+    signs = np.sign(components[np.arange(components.shape[0]), biggest])
     return components * signs[:, None]
 
 
-class PCA:
-    def __init__(self, n_components=None):
-        self.n_components = n_components
+def run_pca(x, n_components=None):
+    m = x.shape[0]
+    n = x.shape[1]
+    if n_components is None:
+        n_components = min(m, n)
 
-    def fit(self, X):
-        X = np.asarray(X, dtype=float)
-        n, d = X.shape
-        k = self.n_components or min(n, d)
-        self.mean_ = X.mean(axis=0)
-        Xc = X - self.mean_
-        # Economy SVD: U is n x r, S has r values (largest first), Vt is r x d, r = min(n, d).
-        _, S, Vt = np.linalg.svd(Xc, full_matrices=False)
-        self.components_ = fix_signs(Vt[:k])                    # (k, d), orthonormal rows
-        variances = S**2 / (n - 1)                              # eigenvalues of C
-        self.explained_variance_ = variances[:k]
-        self.explained_variance_ratio_ = variances[:k] / variances.sum()
-        return self
+    # Centre the data: take the average example away from every example (lesson 08)
+    mean = np.mean(x, axis=0)
+    x_centred = x - mean
 
-    def transform(self, X):
-        """Coordinates along each component: z = V_k^T (x - mean)."""
-        return (np.asarray(X, dtype=float) - self.mean_) @ self.components_.T
+    # The SVD splits x_centred into U @ diag(S) @ Vt. The rows of Vt are the directions
+    # of greatest spread, best first, and S says how much spread lies along each.
+    # (Lesson 08 found the first direction by trying 180 angles; the SVD finds them all exactly.)
+    U, S, Vt = np.linalg.svd(x_centred, full_matrices=False)
+    components = fix_signs(Vt[:n_components])
 
-    def inverse_transform(self, Z):
-        """Back to the original space: x_hat = mean + V_k z."""
-        return Z @ self.components_ + self.mean_
+    # The spread (variance) along each direction is S^2 / (m - 1)
+    variances = S ** 2 / (m - 1)
+    ratios = variances / np.sum(variances)           # the share of the total spread
 
-    def reconstruction_error(self, X):
-        """Total squared distance from each point to its projection."""
-        X = np.asarray(X, dtype=float)
-        return np.sum((X - self.inverse_transform(self.transform(X))) ** 2)
+    return mean, components, variances[:n_components], ratios[:n_components]
 
 
-def pca_by_covariance(X, k):
-    """Same answer from the eigendecomposition of C, as a cross-check of the SVD route."""
-    X = np.asarray(X, dtype=float)
-    Xc = X - X.mean(axis=0)
-    C = Xc.T @ Xc / (len(X) - 1)
-    eigenvalues, eigenvectors = np.linalg.eigh(C)              # ascending order
-    order = np.argsort(eigenvalues)[::-1][:k]
+def project(x, mean, components):
+    # Each example's position along each component: z = (x - mean) . component
+    # (lesson 08's dot product, for every example and every component at once)
+    return (x - mean) @ components.T
+
+
+def reconstruct(z, mean, components):
+    # Go back from the short description z to the original features: mean + z @ components
+    return z @ components + mean
+
+
+def reconstruction_error(x, mean, components):
+    # Total squared distance from each example to its reconstruction: the information lost
+    x_back = reconstruct(project(x, mean, components), mean, components)
+    return np.sum((x - x_back) ** 2)
+
+
+def pca_by_covariance(x, n_components):
+    # The same answer a second way, to check the SVD: the components are the
+    # eigenvectors of the covariance matrix C = x_centred^T x_centred / (m - 1)
+    m = x.shape[0]
+    x_centred = x - np.mean(x, axis=0)
+    C = x_centred.T @ x_centred / (m - 1)
+
+    # eigh: eigenvalues and eigenvectors of a symmetric matrix, smallest first
+    eigenvalues, eigenvectors = np.linalg.eigh(C)
+    order = np.argsort(eigenvalues)[::-1][:n_components]     # biggest first
     return fix_signs(eigenvectors[:, order].T), eigenvalues[order]
 
 
-def variance_along(X, direction):
-    """Sample variance of the data projected onto a unit vector u: u^T C u."""
-    u = np.asarray(direction, dtype=float)
-    u = u / np.linalg.norm(u)
-    z = (X - X.mean(axis=0)) @ u
-    return z @ z / (len(X) - 1)
+def variance_along(x, direction):
+    # Spread of the examples along one direction u (made one unit long): u . C u
+    u = direction / np.linalg.norm(direction)
+    z = (x - np.mean(x, axis=0)) @ u
+    m = x.shape[0]
+    return np.sum(z ** 2) / (m - 1)
+
+
+if __name__ == "__main__":
+    main()

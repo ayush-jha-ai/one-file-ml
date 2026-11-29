@@ -11,7 +11,7 @@ Tolerances:
 import numpy as np
 import pytest
 import torch
-from model import Value, forward, init_params, loss_and_grads, train
+from model import Value, cost_and_gradients, forward, gradient_descent, init_params
 from sklearn.datasets import make_classification
 from sklearn.neural_network import MLPClassifier
 
@@ -47,8 +47,8 @@ def test_reused_value_sums_gradients_over_paths():
 def test_scalar_network_equals_vectorised_network(data):
     X, y, params = data
     X, y = X[:4], y[:4]
-    loss_vec, grads_vec = loss_and_grads(params, X, y)
-    # Rebuild the same network one scalar at a time.
+    cost_vec, grads_vec = cost_and_gradients(params, X, y)
+    # Rebuild the same network one number at a time with the Part A engine.
     P = [[[Value(w) for w in row] for row in W] for W, _ in params]
     B = [[Value(v) for v in b] for _, b in params]
     total = Value(0.0)
@@ -59,9 +59,9 @@ def test_scalar_network_equals_vectorised_network(data):
             a = z if layer == len(P) - 1 else [zj.tanh() for zj in z]
         exps = [zj.exp() for zj in a]
         total = total - (exps[label] / sum(exps[1:], exps[0])).log()
-    loss = total / len(y)
-    loss.backward()
-    assert loss.data == pytest.approx(loss_vec, abs=1e-12)
+    cost = total / len(y)
+    cost.backward()
+    assert cost.data == pytest.approx(cost_vec, abs=1e-12)
     for layer, (dW, db) in enumerate(grads_vec):
         np.testing.assert_allclose([[w.grad for w in row] for row in P[layer]], dW, atol=1e-12)
         np.testing.assert_allclose([v.grad for v in B[layer]], db, atol=1e-12)
@@ -70,7 +70,7 @@ def test_scalar_network_equals_vectorised_network(data):
 @pytest.mark.parametrize("activation", ["tanh", "relu"])
 def test_vectorised_backprop_matches_pytorch(data, activation):
     X, y, params = data
-    loss, grads = loss_and_grads(params, X, y, activation, alpha=0.3)
+    cost, grads = cost_and_gradients(params, X, y, activation, lambda_=0.3)
     tp = [[torch.tensor(W, requires_grad=True), torch.tensor(b, requires_grad=True)]
           for W, b in params]
     A = torch.tensor(X)
@@ -81,7 +81,7 @@ def test_vectorised_backprop_matches_pytorch(data, activation):
     ref = (torch.nn.functional.cross_entropy(A, torch.tensor(y))
            + 0.3 / (2 * len(y)) * sum((W**2).sum() for W, _ in tp))
     ref.backward()
-    assert loss == pytest.approx(ref.item(), abs=1e-12)
+    assert cost == pytest.approx(ref.item(), abs=1e-12)
     for (dW, db), (W, b) in zip(grads, tp, strict=True):
         np.testing.assert_allclose(dW, W.grad.numpy(), rtol=0, atol=1e-12)
         np.testing.assert_allclose(db, b.grad.numpy(), rtol=0, atol=1e-12)
@@ -99,7 +99,7 @@ def test_training_matches_sklearn_mlp(data, activation):
     ref.intercepts_ = [b.copy() for _, b in params]
     for _ in range(50):
         ref.partial_fit(X, y)
-    ours, _ = train([[W.copy(), b.copy()] for W, b in params], X, y, 0.1, 50, activation, 0.3)
+    ours, _ = gradient_descent(params, X, y, 0.1, 50, activation, 0.3)
     for (W, b), W_ref, b_ref in zip(ours, ref.coefs_, ref.intercepts_, strict=True):
         np.testing.assert_allclose(W, W_ref, rtol=0, atol=1e-12)
         np.testing.assert_allclose(b, b_ref, rtol=0, atol=1e-12)
@@ -109,7 +109,7 @@ def test_training_matches_sklearn_mlp(data, activation):
 
 def test_backprop_matches_finite_differences(data):
     X, y, params = data
-    _, grads = loss_and_grads(params, X, y)
+    _, grads = cost_and_gradients(params, X, y)
     rng = np.random.default_rng(1)
     for layer in range(len(params)):
         W = params[layer][0]
@@ -117,9 +117,9 @@ def test_backprop_matches_finite_differences(data):
             i, j = rng.integers(W.shape[0]), rng.integers(W.shape[1])
             old = W[i, j]
             W[i, j] = old + 1e-6
-            up = loss_and_grads(params, X, y)[0]
+            up = cost_and_gradients(params, X, y)[0]
             W[i, j] = old - 1e-6
-            down = loss_and_grads(params, X, y)[0]
+            down = cost_and_gradients(params, X, y)[0]
             W[i, j] = old
             assert grads[layer][0][i, j] == pytest.approx((up - down) / 2e-6, abs=1e-7)
 

@@ -15,7 +15,7 @@ Tolerances:
 import numpy as np
 import pytest
 import torch
-from model import GradientBoosting
+from model import gradient_boosting, predict_proba, staged_scores
 from sklearn.datasets import make_classification, make_regression
 from sklearn.ensemble import GradientBoostingClassifier, GradientBoostingRegressor
 
@@ -39,30 +39,30 @@ def clf_data():
 @pytest.mark.parametrize("min_leaf", [5, 10, 20])
 def test_regressor_matches_sklearn_at_every_round(reg_data, min_leaf):
     X, y, Q = reg_data
-    model = GradientBoosting("squared_error", 100, 0.1, 3, min_samples_leaf=min_leaf).fit(X, y)
+    model = gradient_boosting(X, y, "squared_error", 100, 0.1, 3, min_samples_leaf=min_leaf)
     ref = GradientBoostingRegressor(n_estimators=100, learning_rate=0.1, max_depth=3,
                                     min_samples_leaf=min_leaf, random_state=0).fit(X, y)
-    for ours, theirs in zip(model.staged_decision_function(Q), ref.staged_predict(Q),
+    for ours, theirs in zip(staged_scores(model, Q), ref.staged_predict(Q),
                             strict=True):
         np.testing.assert_allclose(ours, theirs, rtol=0, atol=1e-10)
 
 
 def test_classifier_matches_sklearn_at_every_round(clf_data):
     X, y, Q = clf_data
-    model = GradientBoosting("log_loss", 100, 0.1, 3, min_samples_leaf=20).fit(X, y)
+    model = gradient_boosting(X, y, "log_loss", 100, 0.1, 3, min_samples_leaf=20)
     ref = GradientBoostingClassifier(n_estimators=100, learning_rate=0.1, max_depth=3,
                                      min_samples_leaf=20, random_state=0).fit(X, y)
-    for ours, theirs in zip(model.staged_decision_function(Q),
+    for ours, theirs in zip(staged_scores(model, Q),
                             ref.staged_decision_function(Q), strict=True):
         np.testing.assert_allclose(ours, theirs.ravel(), rtol=0, atol=1e-10)
-    np.testing.assert_allclose(model.predict_proba(Q), ref.predict_proba(Q), rtol=0, atol=1e-10)
+    np.testing.assert_allclose(predict_proba(model, Q), ref.predict_proba(Q), rtol=0, atol=1e-10)
 
 
 def test_first_tree_disagreements_are_exact_ties(clf_data):
     # With 5-point leaves, scikit-learn's first tree differs from ours. Check every
     # differing node: both splits must leave exactly the same squared error.
     X, y, _ = clf_data
-    ours = GradientBoosting("log_loss", 1, 0.1, 3, min_samples_leaf=5).fit(X, y).trees[0][0]
+    ours = gradient_boosting(X, y, "log_loss", 1, 0.1, 3, min_samples_leaf=5)["trees"][0][0]
     ref = GradientBoostingClassifier(n_estimators=1, max_depth=3, min_samples_leaf=5,
                                      random_state=0).fit(X, y).estimators_[0, 0].tree_
     r = y - y.mean()                                   # first-round pseudo-residuals
@@ -106,8 +106,8 @@ def test_pseudo_residuals_are_negative_gradients(loss):
 
 def test_training_error_never_increases_for_squared_loss(reg_data):
     X, y, _ = reg_data
-    model = GradientBoosting("squared_error", 60, 0.5, 2).fit(X, y)
-    mse = [np.mean((F - y) ** 2) for F in model.staged_decision_function(X)]
+    model = gradient_boosting(X, y, "squared_error", 60, 0.5, 2)
+    mse = [np.mean((F - y) ** 2) for F in staged_scores(model, X)]
     assert np.all(np.diff(mse) <= 1e-9)
 
 

@@ -16,7 +16,7 @@ Tolerances:
 
 import numpy as np
 import pytest
-from model import DecisionTree, best_split, impurity
+from model import best_split, build_tree, count_leaves, impurity, predict, predict_proba
 from sklearn.datasets import load_breast_cancer, make_classification, make_regression
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
@@ -38,11 +38,11 @@ def clf_data():
 def test_classifier_matches_sklearn(clf_data, criterion, depth):
     X, y, Q = clf_data
     ref = DecisionTreeClassifier(criterion=criterion, max_depth=depth, random_state=0).fit(X, y)
-    model = DecisionTree(criterion, max_depth=depth).fit(X, y)
-    np.testing.assert_array_equal(model.predict(Q), ref.predict(Q))
-    np.testing.assert_array_equal(model.predict_proba(Q), ref.predict_proba(Q))
-    np.testing.assert_allclose(model.feature_importances_, ref.feature_importances_, atol=1e-12)
-    assert model.n_leaves() == ref.get_n_leaves()
+    model = build_tree(X, y, criterion, depth)
+    np.testing.assert_array_equal(predict(model, Q), ref.predict(Q))
+    np.testing.assert_array_equal(predict_proba(model, Q), ref.predict_proba(Q))
+    np.testing.assert_allclose(model["feature_importances"], ref.feature_importances_, atol=1e-12)
+    assert count_leaves(model["root"]) == ref.get_n_leaves()
 
 
 @pytest.mark.parametrize("depth", [2, 4])
@@ -51,9 +51,9 @@ def test_regressor_matches_sklearn(depth):
     X = as_float32(X)
     Q = as_float32(np.random.default_rng(1).normal(size=(200, 6)))
     ref = DecisionTreeRegressor(max_depth=depth, random_state=0).fit(X, y)
-    model = DecisionTree("squared_error", max_depth=depth).fit(X, y)
-    np.testing.assert_allclose(model.predict(Q), ref.predict(Q), rtol=0, atol=1e-10)
-    np.testing.assert_allclose(model.feature_importances_, ref.feature_importances_, atol=1e-12)
+    model = build_tree(X, y, "squared_error", depth)
+    np.testing.assert_allclose(predict(model, Q), ref.predict(Q), rtol=0, atol=1e-10)
+    np.testing.assert_allclose(model["feature_importances"], ref.feature_importances_, atol=1e-12)
 
 
 def split_score(X, y, j, threshold, n_classes):
@@ -70,9 +70,9 @@ def test_every_disagreement_with_sklearn_is_an_exact_tie(clf_data, dataset):
         X, y = load_breast_cancer(return_X_y=True)
         X = as_float32(X)
     ref = DecisionTreeClassifier(random_state=0).fit(X, y).tree_
-    ours = DecisionTree("gini").fit(X, y)
+    ours = build_tree(X, y, "gini")
     n_classes, ties, agreements = len(np.unique(y)), 0, 0
-    stack = [(0, ours.root, np.ones(len(y), bool))]
+    stack = [(0, ours["root"], np.ones(len(y), bool))]
     while stack:
         i, node, rows = stack.pop()
         if ref.children_left[i] == -1 or "feature" not in node:
@@ -105,7 +105,7 @@ def test_best_split_is_optimal_by_brute_force():
 
 def test_full_tree_fits_training_data(clf_data):
     X, y, _ = clf_data
-    assert np.mean(DecisionTree("gini").fit(X, y).predict(X) == y) == 1.0
+    assert np.mean(predict(build_tree(X, y, "gini"), X) == y) == 1.0
 
 
 def test_readme_examples_run(run_readme):

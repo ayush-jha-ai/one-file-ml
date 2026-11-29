@@ -1,124 +1,177 @@
-"""CART decision trees for classification (Gini or entropy) and regression (squared error).
-
-Grow greedily: at each node, try every feature and every threshold between two
-consecutive distinct values, keep the split with the lowest weighted child impurity,
-and recurse until a stopping rule fires. Leaves predict class proportions or the mean.
-"""
-
 import numpy as np
 
 
+def main():
+    # Load our data set (the animals from beginner lesson 09)
+    # each row is one animal: [weight in kg, ear length in cm]
+    x_train = np.array([[4.0, 5.0],
+                        [6.0, 9.0],
+                        [7.0, 10.0],
+                        [5.0, 13.0],
+                        [33.0, 7.0],
+                        [25.0, 8.0]])   #features
+    y_train = np.array([0, 0, 0, 1, 1, 1])   #target value: 0 = cat, 1 = dog
+
+    # some tree settings
+    # criterion is how "mixed up" is measured: "gini", "entropy", or "squared_error" for numbers
+    criterion = "gini"
+    max_depth = 2
+
+    # build the tree
+    tree = build_tree(x_train, y_train, criterion, max_depth)
+
+    print_tree(tree["root"], ["weight", "ear length"], "    ")
+    print(f"feature importances [weight, ear length]: {np.round(tree['feature_importances'], 4)}")
+    print(f"a 6 kg animal with 12 cm ears is class {predict(tree, np.array([[6.0, 12.0]]))[0]}")
+
+
 def impurity(counts, criterion):
-    """Impurity of nodes from class counts, shape (..., n_classes)."""
-    n = counts.sum(axis=-1, keepdims=True)
-    p = counts / np.maximum(n, 1)
+    # How mixed up a group is, from its class counts (one row of counts per group).
+    # p = the share of each class in the group.
+    total = np.sum(counts, axis=-1, keepdims=True)
+    p = counts / np.maximum(total, 1)
     if criterion == "gini":
-        return 1 - np.sum(p**2, axis=-1)                      # chance two draws disagree
-    logp = np.log2(np.where(p > 0, p, 1))                     # 0 log 0 is taken as 0
-    return -np.sum(p * logp, axis=-1)                         # entropy, in bits
+        # Gini: the chance that two random picks from the group are different classes
+        return 1 - np.sum(p ** 2, axis=-1)
+    # Entropy, in bits: -sum p log2 p (with 0 log 0 taken as 0)
+    log_p = np.log2(np.where(p > 0, p, 1))
+    return -np.sum(p * log_p, axis=-1)
 
 
-def best_split(X, y, criterion, n_classes, min_leaf):
-    """Return (feature, threshold, weighted child impurity) of the best split, or None."""
-    n, best = len(y), None
-    for j in range(X.shape[1]):
-        order = np.argsort(X[:, j], kind="stable")
-        x, ys = X[order, j], y[order]
-        # Candidate split after position i means: left = first i+1 points, right = the rest.
+def best_split(x, y, criterion, n_classes, min_leaf):
+    # Try every feature and every threshold between two neighbouring values, and return
+    # (feature, threshold, weighted impurity of the two sides) of the best, or None.
+    m = x.shape[0]
+    best = None
+    for j in range(x.shape[1]):
+        order = np.argsort(x[:, j], kind="stable")
+        x_sorted = x[order, j]
+        y_sorted = y[order]
+        m_left = np.arange(1, m + 1)                 # a cut after position i leaves i + 1 on the left
+
+        # The beginner lesson recounted both sides for every cut. Here running totals
+        # (cumulative sums) give the counts for every cut in one go.
         if criterion == "squared_error":
-            s, s2 = np.cumsum(ys), np.cumsum(ys**2)
-            n_left = np.arange(1, n + 1)
-            # sum (y - mean)^2 = sum y^2 - (sum y)^2 / m, for every left child at once
-            sse_left = s2 - s**2 / n_left
-            n_right = n - n_left
-            sse_right = (s2[-1] - s2) - (s[-1] - s) ** 2 / np.maximum(n_right, 1)
-            score = (sse_left + sse_right) / n                # weighted mean of child MSEs
+            s = np.cumsum(y_sorted)
+            s2 = np.cumsum(y_sorted ** 2)
+            # sum of (y - mean)^2 = sum of y^2 - (sum of y)^2 / count, for every left side...
+            sse_left = s2 - s ** 2 / m_left
+            # ...and for every right side (what is left of the totals)
+            sse_right = (s2[-1] - s2) - (s[-1] - s) ** 2 / np.maximum(m - m_left, 1)
+            score = (sse_left + sse_right) / m
         else:
-            left = np.cumsum(np.eye(n_classes)[ys], axis=0)   # class counts on the left
+            # np.eye(n_classes)[y_sorted] turns each label into a row like [0, 1, 0];
+            # adding them up row by row gives the class counts on the left of every cut
+            left = np.cumsum(np.eye(n_classes)[y_sorted], axis=0)
             right = left[-1] - left
-            n_left = np.arange(1, n + 1)
-            score = (n_left * impurity(left, criterion)
-                     + (n - n_left) * impurity(right, criterion)) / n
-        # Only split between distinct values, and keep at least min_leaf points per side.
-        valid = (x[:-1] < x[1:]) & (n_left[:-1] >= min_leaf) & (n - n_left[:-1] >= min_leaf)
+            score = (m_left * impurity(left, criterion) + (m - m_left) * impurity(right, criterion)) / m
+
+        # Only cut between different values, keeping at least min_leaf examples on each side
+        valid = (x_sorted[:-1] < x_sorted[1:]) & (m_left[:-1] >= min_leaf) & (m - m_left[:-1] >= min_leaf)
         if not np.any(valid):
             continue
         i = np.flatnonzero(valid)[np.argmin(score[:-1][valid])]
         if best is None or score[i] < best[2]:
-            best = (j, (x[i] + x[i + 1]) / 2, score[i])
+            best = (j, (x_sorted[i] + x_sorted[i + 1]) / 2, score[i])   # threshold halfway
+
     return best
 
 
-class DecisionTree:
-    """criterion: "gini", "entropy" (classification) or "squared_error" (regression)."""
+def grow(x, y, depth, settings, importances, m_total):
+    # Build one node, and (unless it is a leaf) the two smaller trees under it
+    criterion, max_depth, min_samples_split, min_samples_leaf, n_classes = settings
+    if criterion == "squared_error":
+        value = np.array([np.mean(y)])               # a leaf predicts the average
+        node_impurity = np.var(y)
+    else:
+        counts = np.bincount(y, minlength=n_classes)
+        value = counts / y.shape[0]                  # a leaf predicts the class shares
+        node_impurity = impurity(counts, criterion)
+    node = {"value": value}
 
-    def __init__(self, criterion="gini", max_depth=None, min_samples_split=2, min_samples_leaf=1):
-        self.criterion = criterion
-        self.max_depth = max_depth if max_depth is not None else np.inf
-        self.min_samples_split = min_samples_split
-        self.min_samples_leaf = min_samples_leaf
-
-    def fit(self, X, y):
-        X = np.asarray(X, dtype=float)
-        self.regression = self.criterion == "squared_error"
-        if self.regression:
-            y = np.asarray(y, dtype=float)
-        else:
-            self.classes_, y = np.unique(y, return_inverse=True)
-        self.n_features = X.shape[1]
-        self.importances = np.zeros(self.n_features)
-        self.n_total = len(y)
-        self.root = self._grow(X, y, depth=0)
-        total = self.importances.sum()
-        self.feature_importances_ = self.importances / total if total > 0 else self.importances
-        return self
-
-    def _node_impurity(self, y):
-        if self.regression:
-            return np.var(y)
-        return impurity(np.bincount(y, minlength=len(self.classes_)), self.criterion)
-
-    def _grow(self, X, y, depth):
-        if self.regression:
-            value = np.array([y.mean()])
-        else:
-            value = np.bincount(y, minlength=len(self.classes_)) / len(y)
-        node = {"value": value, "n": len(y)}
-        node_imp = self._node_impurity(y)
-        if depth >= self.max_depth or len(y) < self.min_samples_split or node_imp <= 1e-12:
-            return node                                        # leaf
-        split = best_split(X, y, self.criterion, None if self.regression
-                           else len(self.classes_), self.min_samples_leaf)
-        if split is None:
-            return node
-        j, threshold, child_imp = split
-        # Importance: impurity decrease, weighted by the share of all samples at this node.
-        self.importances[j] += len(y) / self.n_total * (node_imp - child_imp)
-        go_left = X[:, j] <= threshold
-        node.update(feature=j, threshold=threshold,
-                    left=self._grow(X[go_left], y[go_left], depth + 1),
-                    right=self._grow(X[~go_left], y[~go_left], depth + 1))
+    # Stop: deep enough, too few examples, or already pure
+    if depth >= max_depth or y.shape[0] < min_samples_split or node_impurity <= 1e-12:
         return node
 
-    def _leaf(self, x):
-        node = self.root
-        while "feature" in node:
-            node = node["left"] if x[node["feature"]] <= node["threshold"] else node["right"]
-        return node["value"]
+    split = best_split(x, y, criterion, n_classes, min_samples_leaf)
+    if split is None:
+        return node
+    j, threshold, child_impurity = split
 
-    def predict_proba(self, X):
-        return np.array([self._leaf(x) for x in np.asarray(X, dtype=float)])
+    # Importance of feature j: how much this question cut impurity, weighted by the
+    # share of all training examples that reach this node
+    importances[j] += y.shape[0] / m_total * (node_impurity - child_impurity)
 
-    def predict(self, X):
-        out = self.predict_proba(X)
-        return out[:, 0] if self.regression else self.classes_[np.argmax(out, axis=1)]
+    go_left = x[:, j] <= threshold
+    node["feature"] = j
+    node["threshold"] = threshold
+    node["left"] = grow(x[go_left], y[go_left], depth + 1, settings, importances, m_total)
+    node["right"] = grow(x[~go_left], y[~go_left], depth + 1, settings, importances, m_total)
+    return node
 
-    def depth(self, node=None):
-        node = node or self.root
-        return 0 if "feature" not in node else 1 + max(self.depth(node["left"]),
-                                                       self.depth(node["right"]))
 
-    def n_leaves(self, node=None):
-        node = node or self.root
-        return 1 if "feature" not in node else self.n_leaves(node["left"]) + self.n_leaves(
-            node["right"])
+def build_tree(x, y, criterion="gini", max_depth=None, min_samples_split=2, min_samples_leaf=1):
+    if max_depth is None:
+        max_depth = np.inf
+    classes = None
+    n_classes = None
+    if criterion != "squared_error":
+        # Store labels as 0, 1, 2, ... so they can be counted with bincount
+        classes, y = np.unique(y, return_inverse=True)
+        n_classes = classes.shape[0]
+
+    importances = np.zeros(x.shape[1])
+    settings = (criterion, max_depth, min_samples_split, min_samples_leaf, n_classes)
+    root = grow(x, y, 0, settings, importances, y.shape[0])
+
+    # Scale the importances so they add up to 1
+    if np.sum(importances) > 0:
+        importances = importances / np.sum(importances)
+
+    return {"root": root, "classes": classes, "criterion": criterion,
+            "feature_importances": importances}
+
+
+def leaf_value(node, x_i):
+    # Follow the answers down from this node until we reach a leaf
+    while "feature" in node:
+        if x_i[node["feature"]] <= node["threshold"]:
+            node = node["left"]
+        else:
+            node = node["right"]
+    return node["value"]
+
+
+def predict_proba(tree, x):
+    # The leaf's class shares (or average) for every example
+    values = []
+    for i in range(x.shape[0]):
+        values.append(leaf_value(tree["root"], x[i]))
+    return np.array(values)
+
+
+def predict(tree, x):
+    values = predict_proba(tree, x)
+    if tree["criterion"] == "squared_error":
+        return values[:, 0]
+    return tree["classes"][np.argmax(values, axis=1)]   # the most common class in the leaf
+
+
+def count_leaves(node):
+    if "feature" not in node:
+        return 1
+    return count_leaves(node["left"]) + count_leaves(node["right"])
+
+
+def print_tree(node, feature_names, indent):
+    # Each question, with its two answers indented underneath
+    if "feature" not in node:
+        print(f"{indent}-> {np.round(node['value'], 3)}")
+        return
+    print(f"{indent}is {feature_names[node['feature']]} <= {node['threshold']}?")
+    print_tree(node["left"], feature_names, indent + "    ")
+    print_tree(node["right"], feature_names, indent + "    ")
+
+
+if __name__ == "__main__":
+    main()

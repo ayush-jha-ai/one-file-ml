@@ -1,107 +1,150 @@
-"""Random forest classifier: bagged CART trees with a random feature subset at every split.
-
-For b = 1..B:
-  draw a bootstrap sample (n rows with replacement) and grow a deep tree on it, where each
-  split may only consider m randomly chosen features (m = sqrt(d) by default).
-Predict by averaging the trees' class probabilities.
-Rows not drawn for tree b are "out of bag" for it and give a free validation estimate.
-NumPy only. The tree is a compact Gini version of 08-decision-trees.
-"""
-
 import numpy as np
 
 
+def main():
+    # Load our data set (the animals from beginner lesson 10)
+    # each row is one animal: [weight in kg, ear length in cm]
+    x_train = np.array([[4.0, 5.0],
+                        [6.0, 9.0],
+                        [7.0, 10.0],
+                        [5.0, 13.0],
+                        [33.0, 7.0],
+                        [25.0, 8.0]])   #features
+    y_train = np.array([0, 0, 0, 1, 1, 1])   #target value: 0 = cat, 1 = dog
+
+    # some forest settings
+    number_of_trees = 101
+    max_depth = 2
+    seed = 0
+
+    # build the forest
+    forest = build_forest(x_train, y_train, number_of_trees, max_features=1, max_depth=max_depth, seed=seed)
+
+    # The forest's answer is the average of the trees' class shares (soft voting)
+    x_new = np.array([[6.0, 12.0]])
+    print(f"forest's chances for a 6 kg animal with 12 cm ears [cat, dog]: {np.round(forest_predict_proba(forest, x_new)[0], 3)}")
+    print(f"out-of-bag accuracy: {oob_score(forest):.3f}")
+
+
 def gini(counts):
-    p = counts / np.maximum(counts.sum(axis=-1, keepdims=True), 1)
-    return 1 - np.sum(p**2, axis=-1)
+    # Gini impurity from class counts: 1 - sum of (share of each class)^2
+    p = counts / np.maximum(np.sum(counts, axis=-1, keepdims=True), 1)
+    return 1 - np.sum(p ** 2, axis=-1)
 
 
-def best_split(X, y, n_classes, features, min_leaf):
-    """Lowest weighted Gini over the given features. Returns (feature, threshold, score)."""
-    n, best = len(y), None
+def best_split(x, y, n_classes, features, min_leaf):
+    # The lowest weighted Gini over the given features only (see advanced 08 for how
+    # the running totals give every cut at once). Returns (feature, threshold, score).
+    m = y.shape[0]
+    best = None
     for j in features:
-        order = np.argsort(X[:, j], kind="stable")
-        x = X[order, j]
-        left = np.cumsum(np.eye(n_classes)[y[order]], axis=0)  # class counts left of each cut
-        n_left = np.arange(1, n + 1)
-        score = (n_left * gini(left) + (n - n_left) * gini(left[-1] - left)) / n
-        valid = (x[:-1] < x[1:]) & (n_left[:-1] >= min_leaf) & (n - n_left[:-1] >= min_leaf)
+        order = np.argsort(x[:, j], kind="stable")
+        x_sorted = x[order, j]
+        left = np.cumsum(np.eye(n_classes)[y[order]], axis=0)   # class counts left of each cut
+        m_left = np.arange(1, m + 1)
+        score = (m_left * gini(left) + (m - m_left) * gini(left[-1] - left)) / m
+        valid = (x_sorted[:-1] < x_sorted[1:]) & (m_left[:-1] >= min_leaf) & (m - m_left[:-1] >= min_leaf)
         if np.any(valid):
             i = np.flatnonzero(valid)[np.argmin(score[:-1][valid])]
             if best is None or score[i] < best[2]:
-                best = (j, (x[i] + x[i + 1]) / 2, score[i])
+                best = (j, (x_sorted[i] + x_sorted[i + 1]) / 2, score[i])
     return best
 
 
-def grow(X, y, n_classes, depth, settings, rng):
+def grow(x, y, n_classes, depth, settings, rng):
     counts = np.bincount(y, minlength=n_classes)
-    node = {"value": counts / len(y)}
+    node = {"value": counts / y.shape[0]}            # a leaf predicts the class shares
     max_depth, max_features, min_leaf = settings
-    if depth >= max_depth or gini(counts) <= 1e-12 or len(y) < 2:
+    if depth >= max_depth or gini(counts) <= 1e-12 or y.shape[0] < 2:
         return node
-    # The random-forest twist: each split looks at a fresh random subset of features.
-    features = rng.choice(X.shape[1], size=max_features, replace=False)
-    split = best_split(X, y, n_classes, features, min_leaf)
+
+    # The random-forest twist: each question may only look at a fresh random
+    # handful of features (max_features of them, chosen without repeats)
+    features = rng.choice(x.shape[1], size=max_features, replace=False)
+    split = best_split(x, y, n_classes, features, min_leaf)
     if split is None:
         return node
-    j, threshold, _ = split
-    go_left = X[:, j] <= threshold
-    node.update(feature=j, threshold=threshold,
-                left=grow(X[go_left], y[go_left], n_classes, depth + 1, settings, rng),
-                right=grow(X[~go_left], y[~go_left], n_classes, depth + 1, settings, rng))
+    j, threshold, score = split
+    go_left = x[:, j] <= threshold
+    node["feature"] = j
+    node["threshold"] = threshold
+    node["left"] = grow(x[go_left], y[go_left], n_classes, depth + 1, settings, rng)
+    node["right"] = grow(x[~go_left], y[~go_left], n_classes, depth + 1, settings, rng)
     return node
 
 
-def predict_tree(node, X):
-    """Class probabilities for every row, routing whole groups of rows down at once."""
+def predict_tree(node, x):
+    # One tree's class shares for every row. Instead of walking each row down the tree
+    # on its own, send the whole group of rows down at once and split it at each question.
     if "feature" not in node:
-        return np.tile(node["value"], (len(X), 1))
-    go_left = X[:, node["feature"]] <= node["threshold"]
-    out = np.empty((len(X), len(node["value"])))
-    out[go_left] = predict_tree(node["left"], X[go_left])
-    out[~go_left] = predict_tree(node["right"], X[~go_left])
-    return out
+        return np.tile(node["value"], (x.shape[0], 1))   # tile: the same row, repeated
+    go_left = x[:, node["feature"]] <= node["threshold"]
+    shares = np.zeros((x.shape[0], node["value"].shape[0]))
+    shares[go_left] = predict_tree(node["left"], x[go_left])
+    shares[~go_left] = predict_tree(node["right"], x[~go_left])
+    return shares
 
 
-class RandomForest:
-    def __init__(self, n_trees=100, max_features="sqrt", max_depth=None, bootstrap=True,
+def build_forest(x, y, number_of_trees=100, max_features="sqrt", max_depth=None, bootstrap=True,
                  min_samples_leaf=1, seed=0):
-        self.n_trees = n_trees
-        self.max_features = max_features
-        self.max_depth = np.inf if max_depth is None else max_depth
-        self.bootstrap = bootstrap
-        self.min_samples_leaf = min_samples_leaf
-        self.seed = seed
+    # Labels as 0, 1, 2, ... so they can be counted
+    classes, y_index = np.unique(y, return_inverse=True)
+    m = x.shape[0]
+    n = x.shape[1]
 
-    def fit(self, X, y):
-        X = np.asarray(X, dtype=float)
-        self.classes_, y = np.unique(y, return_inverse=True)
-        n, d = X.shape
-        m = {"sqrt": int(np.sqrt(d)), None: d}.get(self.max_features, self.max_features)
-        settings = (self.max_depth, max(1, m), self.min_samples_leaf)
-        rng = np.random.default_rng(self.seed)
-        self.trees, self.in_bag = [], []
-        for _ in range(self.n_trees):
-            rows = rng.integers(0, n, n) if self.bootstrap else np.arange(n)
-            self.trees.append(grow(X[rows], y[rows], len(self.classes_), 0, settings, rng))
-            self.in_bag.append(np.bincount(rows, minlength=n) > 0)
-        self.in_bag = np.array(self.in_bag)                     # (n_trees, n)
-        self.X_train, self.y_train = X, y
-        return self
+    # How many features each question may look at: sqrt(n) by default, or all of them
+    if max_features == "sqrt":
+        max_features = int(np.sqrt(n))
+    elif max_features is None:
+        max_features = n
+    if max_depth is None:
+        max_depth = np.inf
+    settings = (max_depth, max(1, max_features), min_samples_leaf)
 
-    def predict_proba(self, X, n_trees=None):
-        """Average of the first n_trees trees' probabilities (all trees by default)."""
-        X = np.asarray(X, dtype=float)
-        trees = self.trees[: n_trees or len(self.trees)]
-        return np.mean([predict_tree(t, X) for t in trees], axis=0)
+    rng = np.random.default_rng(seed)
+    trees = []
+    in_bag = []                                      # which rows each tree saw
+    for t in range(number_of_trees):
+        # A bootstrap sample: m rows picked at random WITH replacement
+        if bootstrap:
+            rows = rng.integers(0, m, m)
+        else:
+            rows = np.arange(m)
+        trees.append(grow(x[rows], y_index[rows], classes.shape[0], 0, settings, rng))
+        in_bag.append(np.bincount(rows, minlength=m) > 0)
 
-    def predict(self, X, n_trees=None):
-        return self.classes_[np.argmax(self.predict_proba(X, n_trees), axis=1)]
+    return {"trees": trees, "in_bag": np.array(in_bag), "classes": classes,
+            "x_train": x, "y_index": y_index}
 
-    def oob_score(self):
-        """Accuracy on each training row using only the trees that never saw it."""
-        votes = np.zeros((len(self.y_train), len(self.classes_)))
-        for tree, seen in zip(self.trees, self.in_bag, strict=True):
-            votes[~seen] += predict_tree(tree, self.X_train[~seen])
-        has_vote = votes.sum(axis=1) > 0                       # rows that were OOB at least once
-        return np.mean(np.argmax(votes[has_vote], axis=1) == self.y_train[has_vote])
+
+def forest_predict_proba(forest, x, number_of_trees=None):
+    # The average of the trees' class shares (all trees, or only the first number_of_trees)
+    trees = forest["trees"]
+    if number_of_trees is not None:
+        trees = trees[:number_of_trees]
+    total = np.zeros((x.shape[0], forest["classes"].shape[0]))
+    for tree in trees:
+        total += predict_tree(tree, x)
+    return total / len(trees)
+
+
+def forest_predict(forest, x, number_of_trees=None):
+    shares = forest_predict_proba(forest, x, number_of_trees)
+    return forest["classes"][np.argmax(shares, axis=1)]
+
+
+def oob_score(forest):
+    # Out-of-bag accuracy: score each training row using only the trees that never saw it
+    x = forest["x_train"]
+    y_index = forest["y_index"]
+    votes = np.zeros((x.shape[0], forest["classes"].shape[0]))
+    for tree, seen in zip(forest["trees"], forest["in_bag"], strict=True):
+        votes[~seen] += predict_tree(tree, x[~seen])
+
+    # Rows that every tree happened to see have no out-of-bag vote, so they are skipped
+    has_vote = np.sum(votes, axis=1) > 0
+    return np.mean(np.argmax(votes[has_vote], axis=1) == y_index[has_vote])
+
+
+if __name__ == "__main__":
+    main()

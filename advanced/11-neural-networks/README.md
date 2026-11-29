@@ -1,8 +1,24 @@
-# 11 · Neural networks and backpropagation
+# 11 · Neural networks and backpropagation (advanced)
 
 Stack simple functions (a weighted sum, then a bend) into layers, and train every weight at once with gradient descent. Backpropagation is the bookkeeping that makes the gradient cheap: it is the chain rule, applied in the right order. This file builds it twice, first one number at a time and then with matrices.
 
+New to this? Start with beginner lesson [12](../../beginner/12-neural-networks/), which passes the blame back through one hidden layer by hand. This version builds backpropagation for any calculation, one number at a time, then for whole layers of any size with matrices.
+
 ![Left: three interleaved spiral arms of points, with the plane coloured by the network's predicted class. Early on the regions are three rough wedges; as training continues the boundaries bend to follow each arm. Right: the loss on a log scale, flat for about 150 steps, then falling steeply towards 0.001.](demo.gif)
+
+## Run it
+
+```bash
+python model.py
+```
+
+```
+cost after 2000 steps: 0.0006
+predictions: [0 1 1 0]   (answers: [0 1 1 0])
+d/da of (a * b + tanh(a)) at a = 2, b = -3: -2.929349  (= b + 1 - tanh(a)^2)
+```
+
+The first two lines are Part B learning XOR. The last line is Part A: the scalar engine's slope, which matches the slope worked out by hand. (With `np.random.default_rng(1)` instead of `0`, this small network gets stuck and gets two of the four switches wrong. The starting weights matter.)
 
 ## Intuition
 
@@ -34,7 +50,7 @@ To compute $\partial L/\partial v$ for every node, we need $\partial L/\partial 
 
 ### Part B: the same thing for whole layers
 
-**Forward pass.** Stack the $n$ inputs as rows of $X$, so $A_0 = X$. Layer $l$ has a weight matrix $W_l$ and a bias vector $\mathbf{b}_l$:
+**Forward pass.** Stack the $m$ inputs as rows of $X$, so $A_0 = X$. Layer $l$ has a weight matrix $W_l$ and a bias vector $\mathbf{b}_l$:
 
 $$Z_l = A_{l-1}W_l + \mathbf{b}_l, \qquad A_l = \phi(Z_l),$$
 
@@ -46,19 +62,19 @@ Subtracting the row's maximum from every score leaves $P$ unchanged (the factor 
 
 **Loss.** Mean cross-entropy, plus an optional L2 penalty that matches scikit-learn's convention. The code computes $\log P_{ik} = Z_{ik} - \log\sum_j e^{Z_{ij}}$ directly, so a probability that rounds to 0 never produces $\log 0$.
 
-$$L = -\frac{1}{n}\sum_i \log P_{i,y_i} + \frac{\alpha}{2n}\sum_l\lVert W_l\rVert^2.$$
+$$L = -\frac{1}{m}\sum_i \log P_{i,y_i} + \frac{\lambda}{2m}\sum_l\lVert W_l\rVert^2.$$
 
 **Gradient at the output.** For one example, $-\log P_y = -z_y + \log\sum_j e^{z_j}$. Differentiate with respect to $z_k$:
 
 $$\frac{\partial}{\partial z_k}\Big(-z_y + \log\textstyle\sum_j e^{z_j}\Big) = -\mathbb{1}[k = y] + \frac{e^{z_k}}{\sum_j e^{z_j}} = P_k - \mathbb{1}[k = y].$$
 
-So, averaging over examples, $\partial L/\partial Z_L = (P - Y)/n$, where $Y$ is the one-hot label matrix. This is the same $p - y$ as in logistic regression (concept 02).
+So, averaging over examples, $\partial L/\partial Z_L = (P - Y)/m$, where $Y$ is the one-hot label matrix. This is the same $p - y$ as in logistic regression (concept 02).
 
 **Through a linear layer.** Write $G = \partial L/\partial Z$ for a layer with $Z = AW + \mathbf{b}$. Entry by entry, $Z_{ik} = \sum_j A_{ij}W_{jk} + b_k$. The weight $W_{jk}$ affects every $Z_{ik}$ (all rows $i$) with local derivative $A_{ij}$, so
 
 $$\frac{\partial L}{\partial W_{jk}} = \sum_i A_{ij}G_{ik} = (A^\top G)_{jk}, \qquad \frac{\partial L}{\partial b_k} = \sum_i G_{ik}, \qquad \frac{\partial L}{\partial A_{ij}} = \sum_k G_{ik}W_{jk} = (GW^\top)_{ij}.$$
 
-The L2 penalty adds $\tfrac{\alpha}{n}W$ to $\partial L/\partial W$.
+The L2 penalty adds $\tfrac{\lambda}{m}W$ to $\partial L/\partial W$.
 
 **Through an activation.** $A = \phi(Z)$ acts entry by entry, so each entry has a single local derivative:
 
@@ -72,21 +88,23 @@ Here $\odot$ is entry-by-entry multiplication. Alternate these two rules from th
 
 | Equation | Code | Lines |
 |---|---|---|
-| local derivatives of $+$ and $\times$ | `(1.0, 1.0)` and `(other.data, self.data)` | [28](model.py#L28), [32](model.py#L32) |
-| $ka^{k-1}$, $e^a$, $1/a$ | `k * self.data ** (k - 1)`, `(e,)`, `(1 / self.data,)` | [35-42](model.py#L35-L42) |
-| $1 - \tanh^2$ and $\mathbb{1}[a > 0]$ | `(1 - t**2,)`, `(float(self.data > 0),)` | [46](model.py#L46), [49](model.py#L49) |
-| $\partial L/\partial L = 1$ | `self.grad = 1.0` | [74](model.py#L74) |
-| $\partial L/\partial v \mathrel{+}= \partial L/\partial c \cdot \partial c/\partial v$ | `parent.grad += local * v.grad` | [77](model.py#L77) |
-| $\phi'$ for tanh and ReLU | `1 - A**2`, `(Z > 0).astype(float)` | [82-83](model.py#L82-L83) |
-| softmax with the max subtracted | `np.exp(Z - Z.max(axis=1, keepdims=True))` | [88](model.py#L88) |
-| $a = \sqrt{6/(n_{\text{in}} + n_{\text{out}})}$ | `np.sqrt(6 / (fan_in + fan_out))` | [96](model.py#L96) |
-| $Z_l = A_{l-1}W_l + \mathbf{b}_l$ | `As[-1] @ W + b` | [107](model.py#L107) |
-| $\log P_{ik} = Z_{ik} - \log\sum_j e^{Z_{ij}}$, then $L$ | `Z - np.log(np.exp(Z).sum(axis=1, keepdims=True))`, `-np.mean(log_P[np.arange(n), y]) + ...` | [117-118](model.py#L117-L118) |
-| $\partial L/\partial Z_L = (P - Y)/n$ | `dZ[np.arange(n), y] -= 1`, `dZ /= n` | [121-122](model.py#L121-L122) |
-| $\partial L/\partial W = A^\top G + \frac{\alpha}{n}W$, $\partial L/\partial\mathbf{b} = \sum_i G_i$ | `As[l].T @ dZ + alpha / n * W, dZ.sum(axis=0)` | [126](model.py#L126) |
-| $\partial L/\partial A = GW^\top$ | `dZ @ W.T` | [128](model.py#L128) |
-| $\partial L/\partial Z = \partial L/\partial A \odot \phi'(Z)$ | `dA * ACTIVATIONS[activation][1](...)` | [129](model.py#L129) |
-| gradient descent step | `W - lr * dW, b - lr * db` | [138](model.py#L138) |
+| local slopes of $+$ and $\times$ | `(1.0, 1.0))` and `(other.data, self.data))` | [46](model.py#L46), [50](model.py#L50) |
+| $ka^{k-1}$, $e^a$, $1/a$ | `(k * self.data ** (k - 1),))`, `return Value(e, (self,), (e,))`, `(1 / self.data,))` | [53-60](model.py#L53-L60) |
+| $1 - \tanh^2$ and $\mathbb{1}[a > 0]$ | `(1 - t ** 2,))`, `(float(self.data > 0),))` | [64](model.py#L64), [67](model.py#L67) |
+| $\partial L/\partial L = 1$ | `self.grad = 1.0` | [93](model.py#L93) |
+| $\partial L/\partial v \mathrel{+}= \partial L/\partial c \cdot \partial c/\partial v$ | `parent.grad += local * v.grad` | [98](model.py#L98) |
+| $\phi'$ for tanh and ReLU | `lambda Z, A: 1 - A ** 2`, `(Z > 0).astype(float)` | [105-106](model.py#L105-L106) |
+| softmax with the biggest score taken away first | `E = np.exp(Z - np.max(Z, axis=1, keepdims=True))` | [113](model.py#L113) |
+| $a = \sqrt{6/(n_{\text{in}} + n_{\text{out}})}$ | `bound = np.sqrt(6 / (n_in + n_out))` | [123](model.py#L123) |
+| $Z_l = A_{l-1}W_l + \mathbf{b}_l$ | `Zs.append(As[-1] @ W + b)` | [136](model.py#L136) |
+| $\log P_{ik} = Z_{ik} - \log\sum_j e^{Z_{ij}}$, then $J$ | `log_P = Z - np.log(np.sum(np.exp(Z), axis=1, keepdims=True))`, `cost = -np.mean(log_P[np.arange(m), y]) + ...` | [153-157](model.py#L153-L157) |
+| $\partial J/\partial Z_L = (P - Y)/m$ | `dZ[np.arange(m), y] -= 1`, `dZ /= m` | [162-163](model.py#L162-L163) |
+| $\partial J/\partial W = A^\top G + \frac{\lambda}{m}W$, $\partial J/\partial\mathbf{b} = \sum_i G_i$ | `grads[l] = [As[l].T @ dZ + lambda_ / m * W, np.sum(dZ, axis=0)]` | [169](model.py#L169) |
+| $\partial J/\partial A = GW^\top$ | `dA = dZ @ W.T` | [171](model.py#L171) |
+| $\partial J/\partial Z = \partial J/\partial A \odot \phi'(Z)$ | `dZ = dA * ACTIVATIONS[activation][1](Zs[l - 1], As[l])` | [172](model.py#L172) |
+| gradient descent step | `params[l][0] = params[l][0] - alpha * grads[l][0]` | [187](model.py#L187) |
+
+In Part A each number is a `Value`. Python's special methods (`__add__`, `__mul__`, ...) run whenever two `Value`s meet `+` or `*`, so `a * b + a.tanh()` builds the whole calculation graph while still reading like the maths.
 
 The tests check five things:
 - **Scalar engine:** against PyTorch autograd on an expression using every operation (to `1e-12`).
@@ -103,16 +121,16 @@ Run these from inside this folder. They use moons (`make_moons(400, noise=0.15, 
 
 ```python
 import numpy as np
-from model import forward, init_params, predict, train
+from model import forward, gradient_descent, init_params, predict
 from sklearn.datasets import make_moons
 
 X, y = make_moons(400, noise=0.15, random_state=0)
 rng = np.random.default_rng(0)
 w, v = rng.normal(size=(2, 1)), rng.normal(size=(1, 2))
 same = [[np.repeat(w, 16, axis=1), np.zeros(16)], [np.repeat(v, 16, axis=0), np.zeros(2)]]
-same, _ = train(same, X, y, lr=0.5, steps=2000)
+same, _ = gradient_descent(same, X, y, alpha=0.5, num_iters=2000)
 merged = [[same[0][0][:, :1], same[0][1][:1]], [same[1][0].sum(axis=0, keepdims=True), same[1][1]]]
-rand, _ = train(init_params([2, 16, 2], np.random.default_rng(0)), X, y, lr=0.5, steps=2000)
+rand, _ = gradient_descent(init_params([2, 16, 2], np.random.default_rng(0)), X, y, alpha=0.5, num_iters=2000)
 
 spread = np.ptp(same[0][0], axis=1).max()                       # how different the 16 units are
 gap = np.abs(forward(same, X)[0][-1] - forward(merged, X)[0][-1]).max()
@@ -125,15 +143,15 @@ assert spread < 1e-10 and gap < 1e-10 and accs[0] < 0.92 < accs[1]
 
 ```python
 import numpy as np
-from model import init_params, loss_and_grads, train
+from model import cost_and_gradients, gradient_descent, init_params
 from sklearn.datasets import make_moons
 
 X, y = make_moons(400, noise=0.15, random_state=0)
 for scale in (1.0, 0.5):
     params = [[W * scale, b * 0] for W, b in init_params([2] + [32] * 20 + [2],
                                                          np.random.default_rng(0))]
-    _, grads = loss_and_grads(params, X, y)
-    _, history = train(params, X, y, lr=0.1, steps=300)
+    _, grads = cost_and_gradients(params, X, y)
+    _, history = gradient_descent(params, X, y, alpha=0.1, num_iters=300)
     print(scale, np.linalg.norm(grads[0][0]), history[-1])   # 1.0: 0.16 0.037   0.5: 3.6e-07 0.693
 assert np.linalg.norm(grads[0][0]) < 1e-6 and abs(history[-1] - np.log(2)) < 1e-6
 ```
@@ -142,12 +160,12 @@ assert np.linalg.norm(grads[0][0]) < 1e-6 and abs(history[-1] - np.log(2)) < 1e-
 
 ```python
 import numpy as np
-from model import forward, init_params, train
+from model import forward, gradient_descent, init_params
 from sklearn.datasets import make_moons
 
 X, y = make_moons(400, noise=0.15, random_state=0)
-params, _ = train(init_params([2, 32, 32, 2], np.random.default_rng(0)), X, y, lr=0.5,
-                  steps=3000, activation="relu")
+params, _ = gradient_descent(init_params([2, 32, 32, 2], np.random.default_rng(0)), X, y, alpha=0.5,
+                             num_iters=3000, activation="relu")
 far = np.array([[50.0, -80.0], [-60.0, 40.0], [90.0, 90.0]])   # data lie within [-1.5, 2.5]
 confidence = forward(params, far, "relu")[0][-1].max(axis=1)
 print(confidence)                                              # [1. 1. 1.]
@@ -158,16 +176,16 @@ assert np.all(confidence > 0.999999)
 
 ```python
 import numpy as np
-from model import init_params, predict, train
+from model import gradient_descent, init_params, predict
 from sklearn.datasets import make_moons
 
 X, y = make_moons(400, noise=0.15, random_state=0)
-for lr in (0.5, 20.0):
-    params, _ = train(init_params([2, 64, 2], np.random.default_rng(0)), X, y, lr=lr, steps=300,
-                      activation="relu")
+for alpha in (0.5, 20.0):
+    params, _ = gradient_descent(init_params([2, 64, 2], np.random.default_rng(0)), X, y, alpha=alpha,
+                                 num_iters=300, activation="relu")
     hidden_input = X @ params[0][0] + params[0][1]
     dead = np.mean((hidden_input > 0).sum(axis=0) == 0)       # never active on any example
-    print(lr, dead, np.mean(predict(params, X, "relu") == y))  # 0.5: 0.05 0.97   20: 0.66 0.755
+    print(alpha, dead, np.mean(predict(params, X, "relu") == y))  # 0.5: 0.05 0.97   20: 0.66 0.755
 assert dead > 0.6
 ```
 

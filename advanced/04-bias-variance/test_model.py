@@ -15,8 +15,8 @@ import pytest
 from model import (
     decompose,
     exact_bias_variance,
-    features,
     fit,
+    polynomial_features,
     predict,
     sample_dataset,
     simulate,
@@ -39,22 +39,22 @@ def test_polynomial_fit_matches_sklearn(dataset, degree):
     # Legendre and monomial bases span the same functions, so predictions must agree.
     x, y = dataset
     ref = make_pipeline(PolynomialFeatures(degree), LinearRegression()).fit(x[:, None], y)
-    ours = predict(fit(x, y, degree), X_TEST)
+    ours = predict(fit(x, y, degree, 0.0), X_TEST)
     np.testing.assert_allclose(ours, ref.predict(X_TEST[:, None]), rtol=0, atol=1e-8)
 
 
 def test_ridge_fit_matches_sklearn(dataset):
     x, y = dataset
-    alpha = 0.01
-    ref = Ridge(alpha=len(x) * alpha, fit_intercept=False).fit(features(x, 9), y)
-    np.testing.assert_allclose(fit(x, y, 9, alpha), ref.coef_, rtol=0, atol=1e-8)
+    lambda_ = 0.01
+    ref = Ridge(alpha=len(x) * lambda_, fit_intercept=False).fit(polynomial_features(x, 9), y)
+    np.testing.assert_allclose(fit(x, y, 9, lambda_), ref.coef_, rtol=0, atol=1e-8)
 
 
 def test_min_norm_fit_matches_sklearn_when_more_features_than_points(dataset):
     x, y = dataset
-    Phi = features(x, 59)                                        # 60 features, 30 points
+    Phi = polynomial_features(x, 59)                                        # 60 features, 30 points
     ref = LinearRegression(fit_intercept=False).fit(Phi, y)
-    coef = fit(x, y, 59)
+    coef = fit(x, y, 59, 0.0)
     np.testing.assert_allclose(Phi @ coef, y, atol=1e-8)          # interpolates the data
     np.testing.assert_allclose(coef, ref.coef_, rtol=0, atol=1e-8)
 
@@ -78,15 +78,15 @@ def test_expected_error_matches_monte_carlo():
 def test_hat_matrix_trace_gives_sigma_squared_p_over_n():
     x = (np.arange(20) + 0.5) / 20
     for degree in (2, 5, 9):
-        _, v = exact_bias_variance(x, x, degree, noise=0.3)
+        _, v = exact_bias_variance(x, x, degree, 0.3, 0.0)
         assert v.mean() == pytest.approx(0.09 * (degree + 1) / 20, rel=1e-10)
 
 
-@pytest.mark.parametrize("degree, alpha", [(3, 0.0), (9, 0.0), (9, 1e-3)])
-def test_monte_carlo_variance_matches_exact(degree, alpha):
+@pytest.mark.parametrize("degree, lambda_", [(3, 0.0), (9, 0.0), (9, 1e-3)])
+def test_monte_carlo_variance_matches_exact(degree, lambda_):
     x = (np.arange(20) + 0.5) / 20
-    preds = simulate(degree, 20, 0.3, X_TEST, n_datasets=4000, alpha=alpha, x_fixed=x)
-    bias_sq, var = exact_bias_variance(x, X_TEST, degree, 0.3, alpha)
+    preds = simulate(degree, 20, 0.3, X_TEST, n_datasets=4000, lambda_=lambda_, x_fixed=x)
+    bias_sq, var = exact_bias_variance(x, X_TEST, degree, 0.3, lambda_)
     assert preds.var(axis=0).mean() == pytest.approx(var.mean(), rel=0.05)
     # The mean of K predictions is f + b + e with e ~ N(0, v / K) (predictions are linear in
     # Gaussian noise). So E[mean_x (b + e)^2] = B + V/K, where B = mean b^2, V = mean v.
@@ -100,8 +100,8 @@ def test_monte_carlo_variance_matches_exact(degree, alpha):
 
 def test_ridge_trades_bias_for_variance():
     x = (np.arange(20) + 0.5) / 20
-    weak = decompose(simulate(9, 20, 0.3, X_TEST, alpha=1e-6, x_fixed=x), X_TEST, 0.3)
-    strong = decompose(simulate(9, 20, 0.3, X_TEST, alpha=1e-1, x_fixed=x), X_TEST, 0.3)
+    weak = decompose(simulate(9, 20, 0.3, X_TEST, lambda_=1e-6, x_fixed=x), X_TEST, 0.3)
+    strong = decompose(simulate(9, 20, 0.3, X_TEST, lambda_=1e-1, x_fixed=x), X_TEST, 0.3)
     assert strong["variance"] < weak["variance"] and strong["bias_sq"] > weak["bias_sq"]
 
 
