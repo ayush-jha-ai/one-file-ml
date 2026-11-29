@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.animation import FuncAnimation
 from matplotlib.colors import ListedColormap
-from model import assign, inertia, kmeans
+from model import assign_clusters, cost_function, run_kmeans
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root, for plotstyle
 import plotstyle as ps  # noqa: E402
@@ -18,7 +18,11 @@ rng = np.random.default_rng(1)
 true_centres = np.array([[0.0, 0.0], [4.0, 0.5], [1.8, 3.6]])
 X = np.vstack([rng.normal(c, 0.8, (120, 2)) for c in true_centres])
 start = np.array([[-0.6, -0.4], [0.3, -0.6], [0.0, 0.5]])         # all three in one cluster
-_, _, history = kmeans(X, 3, init=start)
+centroids_final, idx_final, cost_history, centroids_history = run_kmeans(X, 3, init=start)
+# history[t] = (centroids after t rounds, groups after t rounds, cost)
+history = []
+for t in range(len(centroids_history)):
+    history.append((centroids_history[t], assign_clusters(X, centroids_history[t]), cost_history[t]))
 
 # Frames: for each iteration show "assign" (colours change) then "update" (centres move).
 stages = []                                                      # (centres, labels, text)
@@ -57,7 +61,7 @@ caption = fig.text(0.02, 0.95, "k-means: start with all three centres in one clu
 
 def draw(frame):
     centres, labels, text = order[frame]
-    region.set_data(assign(grid, centres).reshape(gx.shape))
+    region.set_data(assign_clusters(grid, centres).reshape(gx.shape))
     points.set_color([colours[c] for c in labels])
     points.set_edgecolor(ps.SURFACE)
     centre_marks.set_offsets(centres)
@@ -68,7 +72,7 @@ def draw(frame):
     title.set_text(text)
     shown = t if "assign" in text else t + 1
     j_line.set_data(range(min(shown, len(J))), J[: min(shown, len(J))])
-    caption.set_text(f"k-means from a bad start   inertia {inertia(X, centres, labels):,.0f}")
+    caption.set_text(f"k-means from a bad start   inertia {cost_function(X, labels, centres):,.0f}")
 
 
 fig.subplots_adjust(left=0.07, right=0.98, bottom=0.13, top=0.82)

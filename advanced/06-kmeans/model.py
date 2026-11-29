@@ -1,85 +1,136 @@
-"""k-means clustering: Lloyd's algorithm with k-means++ initialisation. NumPy only.
-
-Objective (inertia):  J = sum_i || x_i - mu_{c_i} ||^2,  c_i = cluster of point i
-Lloyd's algorithm alternates two steps, each of which can only lower J:
-  assign:  c_i  <- argmin_j || x_i - mu_j ||^2           (best cluster for each point)
-  update:  mu_j <- mean of the points with c_i = j        (best centre for each cluster)
-"""
-
 import numpy as np
 
 
-def sq_distances(X, centres):
-    """||x_i - mu_j||^2 for every point and centre, shape (n, k)."""
-    return ((X[:, None, :] - centres[None, :, :]) ** 2).sum(axis=2)
+def main():
+    # Load our data set (the sweets from beginner lesson 07, plus three middle-sized ones)
+    # each row is one sweet: [width in cm, length in cm]
+    x_train = np.array([[1.0, 1.0],
+                        [1.5, 2.0],
+                        [1.0, 1.5],
+                        [5.0, 6.0],
+                        [5.5, 5.0],
+                        [6.0, 6.0],
+                        [3.0, 9.0],
+                        [3.5, 8.5],
+                        [2.5, 9.5]])   #features
+
+    # some k-means settings
+    # K is how many groups; k-means++ picks spread-out starting centroids at random,
+    # so we try several seeds and keep the best result
+    K = 3
+    n_init = 10
+
+    # run k-means
+    centroids, idx, cost_history, centroids_history = best_of_several_runs(x_train, K, n_init)
+
+    print(f"each sweet's group: {idx}")
+    print(f"centroids found by k-means:\n{np.round(centroids, 4)}")
+    print(f"cost (sum of squared distances to own centroid) after each round: {np.round(cost_history, 4)}")
 
 
-def inertia(X, centres, labels):
-    return np.sum((X - centres[labels]) ** 2)
+def squared_distances(x, centroids):
+    # Squared distance from every example to every centroid, shape (m, K).
+    # x[:, None, :] has shape (m, 1, n) and centroids[None, :, :] has shape (1, K, n);
+    # subtracting them makes every (example, centroid) pair at once (broadcasting).
+    return np.sum((x[:, None, :] - centroids[None, :, :]) ** 2, axis=2)
 
 
-def kmeans_plus_plus_probabilities(X, centres):
-    """D^2 weighting: probability of picking x_i is D(x_i)^2 / sum_j D(x_j)^2,
-    where D(x) is the distance from x to its nearest centre chosen so far."""
-    d2 = sq_distances(X, centres).min(axis=1)
-    return d2 / d2.sum()
+def cost_function(x, idx, centroids):
+    # J = sum over examples of the squared distance to their own centroid (scikit-learn
+    # calls this the "inertia"). centroids[idx] lines up each example with its centroid.
+    return np.sum((x - centroids[idx]) ** 2)
 
 
-def kmeans_plus_plus(X, k, rng):
-    """First centre uniformly at random; each further centre by D^2 sampling."""
-    centres = X[[rng.integers(len(X))]]
-    for _ in range(k - 1):
-        i = rng.choice(len(X), p=kmeans_plus_plus_probabilities(X, centres))
-        centres = np.vstack([centres, X[i]])
-    return centres
+def kmeans_plus_plus_probabilities(x, centroids):
+    # D(x) = distance from x to its nearest centroid chosen so far.
+    # The chance of picking x next is D(x)^2 / (sum of all D^2): far points are likely.
+    d_sq = np.min(squared_distances(x, centroids), axis=1)
+    return d_sq / np.sum(d_sq)
 
 
-def assign(X, centres):
-    return np.argmin(sq_distances(X, centres), axis=1)
+def kmeans_plus_plus(x, K, rng):
+    # First centroid: a random example. Each further one: an example picked with the
+    # D^2 chances above, so the starting centroids are spread out.
+    m = x.shape[0]
+    centroids = x[[rng.integers(m)]]
+    for k in range(1, K):
+        i = rng.choice(m, p=kmeans_plus_plus_probabilities(x, centroids))
+        centroids = np.vstack([centroids, x[i]])     # vstack: add a row to the bottom
+    return centroids
 
 
-def update(X, labels, centres):
-    """Each centre moves to the mean of its points. An empty cluster takes the point
-    currently farthest from its own centre, so k clusters always survive."""
-    labels = labels.copy()                          # the refill below must not leak out
-    new = np.array([X[labels == j].mean(axis=0) if np.any(labels == j) else centres[j]
-                    for j in range(len(centres))])
-    for j in np.flatnonzero(np.bincount(labels, minlength=len(centres)) == 0):
-        far = np.argmax(np.sum((X - new[labels]) ** 2, axis=1))
-        new[j], labels[far] = X[far], j
-    return new
+def assign_clusters(x, centroids):
+    # Step 1: idx[i] = the number of the closest centroid to example i
+    return np.argmin(squared_distances(x, centroids), axis=1)
 
 
-def kmeans(X, k, init="k-means++", seed=0, max_iter=300, tol=0.0):
-    """Returns (centres, labels, history). history[t] = (centres, labels, inertia).
+def move_centroids(x, idx, centroids):
+    # Step 2: each centroid moves to the average of the examples in its group
+    K = centroids.shape[0]
+    new_centroids = centroids.copy()
+    for k in range(K):
+        in_group = idx == k                          # True for the examples in group k
+        if np.any(in_group):
+            new_centroids[k] = np.mean(x[in_group], axis=0)
 
-    init: "k-means++", "random" (k distinct data points), or an array of starting centres.
-    Stops when the assignments stop changing or the centres move less than tol.
-    """
-    X = np.asarray(X, dtype=float)
+    # A group can end up empty. Then its centroid jumps to the example that is
+    # currently farthest from its own centroid, so K groups always survive.
+    counts = np.bincount(idx, minlength=K)           # how many examples in each group
+    idx = idx.copy()
+    for k in range(K):
+        if counts[k] == 0:
+            far = np.argmax(np.sum((x - new_centroids[idx]) ** 2, axis=1))
+            new_centroids[k] = x[far]
+            idx[far] = k
+
+    return new_centroids
+
+
+def run_kmeans(x, K, init="k-means++", seed=0, max_iters=300, tol=0.0):
+    # init: "k-means++", "random" (K different examples), or an array of starting centroids
     rng = np.random.default_rng(seed)
     if isinstance(init, str) and init == "random":
-        centres = X[rng.choice(len(X), k, replace=False)]
+        centroids = x[rng.choice(x.shape[0], K, replace=False)]
     elif isinstance(init, str):
-        centres = kmeans_plus_plus(X, k, rng)
+        centroids = kmeans_plus_plus(x, K, rng)
     else:
-        centres = np.array(init, dtype=float)
+        centroids = np.array(init, dtype=float)
 
-    labels = assign(X, centres)
-    history = [(centres.copy(), labels.copy(), inertia(X, centres, labels))]
-    for _ in range(max_iter):
-        new_centres = update(X, labels, centres)
-        new_labels = assign(X, new_centres)
-        shift = np.sum((new_centres - centres) ** 2)
-        centres, converged = new_centres, np.array_equal(new_labels, labels) or shift <= tol
-        labels = new_labels
-        history.append((centres.copy(), labels.copy(), inertia(X, centres, labels)))
+    # Lists to store the cost and the centroids, starting with the first assignment
+    idx = assign_clusters(x, centroids)
+    cost_history = [cost_function(x, idx, centroids)]
+    centroids_history = [centroids.copy()]
+
+    for i in range(max_iters):
+        new_centroids = move_centroids(x, idx, centroids)
+        new_idx = assign_clusters(x, new_centroids)
+
+        # Stop when no example changes group (or the centroids hardly move)
+        shift = np.sum((new_centroids - centroids) ** 2)
+        converged = np.array_equal(new_idx, idx) or shift <= tol
+        centroids = new_centroids
+        idx = new_idx
+
+        # Save the cost and the centroids after this round
+        cost_history.append(cost_function(x, idx, centroids))
+        centroids_history.append(centroids.copy())
         if converged:
             break
-    return centres, labels, history
+
+    return centroids, idx, cost_history, centroids_history   # final centroids, groups, history
 
 
-def best_of(X, k, n_init=10, init="k-means++", seed=0):
-    """Run k-means n_init times from different seeds and keep the lowest inertia."""
-    runs = [kmeans(X, k, init=init, seed=seed + r) for r in range(n_init)]
-    return min(runs, key=lambda run: run[2][-1][2])
+def best_of_several_runs(x, K, n_init=10, init="k-means++", seed=0):
+    # Run k-means from n_init different random starts, and keep the run with the lowest cost
+    best_run = None
+    for r in range(n_init):
+        run = run_kmeans(x, K, init=init, seed=seed + r)
+        final_cost = run[2][-1]
+        if best_run is None or final_cost < best_run[2][-1]:
+            best_run = run
+
+    return best_run   # (centroids, idx, cost_history, centroids_history) of the best run
+
+
+if __name__ == "__main__":
+    main()
