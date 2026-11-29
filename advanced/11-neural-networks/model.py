@@ -23,71 +23,79 @@ def main():
     print(f"predictions: {predict(params, x_train)}   (answers: {y_train})")
 
     # Part A in action: the slope of a * b + tanh(a) with respect to a, by the scalar engine
-    a = value(2.0)
-    b = value(-3.0)
-    out = add(mul(a, b), tanh(a))
-    backward(out)
-    print(f"d/da of (a * b + tanh(a)) at a = 2, b = -3: {a['grad']:.6f}  (= b + 1 - tanh(a)^2)")
-
+    a = Value(2.0)
+    b = Value(-3.0)
+    out = a * b + a.tanh()
+    out.backward()
+    print(f"d/da of (a * b + tanh(a)) at a = 2, b = -3: {a.grad:.6f}  (= b + 1 - tanh(a)^2)")
 
 # ------------------------------------------------- Part A: backpropagation for single numbers
 
-def value(data, parents=(), local_grads=()):
-    # One number in a calculation. It remembers which numbers it was made from (parents)
-    # and how much it changes when each parent changes (local_grads).
-    return {"data": float(data), "grad": 0.0, "parents": parents, "local_grads": local_grads}
+class Value:
+    # One number that remembers its parents and d(itself)/d(each parent) (local_grads).
+    # The special __add__, __mul__, ... methods let us write a * b + c and record all that.
 
+    def __init__(self, data, parents=(), local_grads=()):
+        self.data = float(data)
+        self.grad = 0.0                   # d(output)/d(this number), filled in by backward()
+        self.parents = parents
+        self.local_grads = local_grads
 
-def add(a, b):
-    return value(a["data"] + b["data"], (a, b), (1.0, 1.0))               # d(a+b)/da = 1, d/db = 1
+    def __add__(self, other):
+        other = other if isinstance(other, Value) else Value(other)
+        return Value(self.data + other.data, (self, other), (1.0, 1.0))            # d(a+b)/da = 1, d/db = 1
 
+    def __mul__(self, other):
+        other = other if isinstance(other, Value) else Value(other)
+        return Value(self.data * other.data, (self, other), (other.data, self.data))   # d(ab)/da = b, d/db = a
 
-def mul(a, b):
-    return value(a["data"] * b["data"], (a, b), (b["data"], a["data"]))   # d(ab)/da = b, d/db = a
+    def __pow__(self, k):                 # k is a plain number
+        return Value(self.data ** k, (self,), (k * self.data ** (k - 1),))         # d(a^k)/da = k a^(k-1)
 
+    def exp(self):
+        e = np.exp(self.data)
+        return Value(e, (self,), (e,))                                             # d(e^a)/da = e^a
 
-def power(a, k):
-    return value(a["data"] ** k, (a,), (k * a["data"] ** (k - 1),))       # d(a^k)/da = k a^(k-1)
+    def log(self):
+        return Value(np.log(self.data), (self,), (1 / self.data,))                 # d(log a)/da = 1/a
 
+    def tanh(self):
+        t = np.tanh(self.data)
+        return Value(t, (self,), (1 - t ** 2,))                                    # d(tanh a)/da = 1 - tanh^2
 
-def exp(a):
-    e = np.exp(a["data"])
-    return value(e, (a,), (e,))                                           # d(e^a)/da = e^a
+    def relu(self):
+        return Value(max(self.data, 0.0), (self,), (float(self.data > 0),))        # 1 if a > 0, else 0
 
+    # These are built from the ones above, so need no slopes of their own (2 + a, a - b, a / b)
+    __radd__ = __add__
+    __rmul__ = __mul__
 
-def log(a):
-    return value(np.log(a["data"]), (a,), (1 / a["data"],))               # d(log a)/da = 1/a
+    def __sub__(self, other):
+        return self + other * -1
 
+    def __truediv__(self, other):
+        return self * other ** -1
 
-def tanh(a):
-    t = np.tanh(a["data"])
-    return value(t, (a,), (1 - t ** 2,))                                  # d(tanh a)/da = 1 - tanh^2
+    def backward(self):
+        # Put the numbers in an order where each comes after everything it was made from
+        # (a "topological order"), then walk that order backwards applying the chain rule.
+        order = []
+        seen = set()
 
+        def visit(v):
+            if id(v) not in seen:
+                seen.add(id(v))
+                for parent in v.parents:
+                    visit(parent)
+                order.append(v)
 
-def relu(a):
-    return value(max(a["data"], 0.0), (a,), (float(a["data"] > 0),))     # 1 if a > 0, else 0
-
-
-def backward(out):
-    # Put the numbers in an order where each comes after everything it was made from
-    # (a "topological order"), then walk that order backwards applying the chain rule.
-    order = []
-    seen = set()
-
-    def visit(v):
-        if id(v) not in seen:
-            seen.add(id(v))
-            for parent in v["parents"]:
-                visit(parent)
-            order.append(v)
-
-    visit(out)
-    out["grad"] = 1.0                                    # d(out)/d(out) = 1
-    for v in reversed(order):
-        for parent, local in zip(v["parents"], v["local_grads"], strict=True):
-            # Chain rule. "+=" because a number used in several places collects
-            # slope from every place it was used.
-            parent["grad"] += local * v["grad"]
+        visit(self)
+        self.grad = 1.0                                  # d(out)/d(out) = 1
+        for v in reversed(order):
+            for parent, local in zip(v.parents, v.local_grads, strict=True):
+                # Chain rule. "+=" because a number used in several places collects
+                # slope from every place it was used.
+                parent.grad += local * v.grad
 
 
 # ------------------------------------------------- Part B: backpropagation for whole layers
@@ -107,8 +115,7 @@ def softmax(Z):
 
 
 def init_params(sizes, rng):
-    # One [W, b] pair per layer. W[k, j] connects input k to neuron j.
-    # Random starting weights (Glorot uniform, as scikit-learn uses), so the neurons differ.
+    # One [W, b] per layer (W[k, j] joins input k to neuron j), random so the neurons differ
     params = []
     for l in range(len(sizes) - 1):
         n_in = sizes[l]

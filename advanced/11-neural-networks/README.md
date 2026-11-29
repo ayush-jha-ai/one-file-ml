@@ -88,23 +88,23 @@ Here $\odot$ is entry-by-entry multiplication. Alternate these two rules from th
 
 | Equation | Code | Lines |
 |---|---|---|
-| local slopes of $+$ and $\times$ | `(1.0, 1.0))` and `(b["data"], a["data"]))` | [42](model.py#L42), [46](model.py#L46) |
-| $ka^{k-1}$, $e^a$, $1/a$ | `(k * a["data"] ** (k - 1),))`, `return value(e, (a,), (e,))`, `(1 / a["data"],))` | [50-59](model.py#L50-L59) |
-| $1 - \tanh^2$ and $\mathbb{1}[a > 0]$ | `(1 - t ** 2,))`, `(float(a["data"] > 0),))` | [64](model.py#L64), [68](model.py#L68) |
-| $\partial L/\partial L = 1$ | `out["grad"] = 1.0` | [85](model.py#L85) |
-| $\partial L/\partial v \mathrel{+}= \partial L/\partial c \cdot \partial c/\partial v$ | `parent["grad"] += local * v["grad"]` | [90](model.py#L90) |
-| $\phi'$ for tanh and ReLU | `lambda Z, A: 1 - A ** 2`, `(Z > 0).astype(float)` | [97-98](model.py#L97-L98) |
-| softmax with the biggest score taken away first | `E = np.exp(Z - np.max(Z, axis=1, keepdims=True))` | [105](model.py#L105) |
-| $a = \sqrt{6/(n_{\text{in}} + n_{\text{out}})}$ | `bound = np.sqrt(6 / (n_in + n_out))` | [116](model.py#L116) |
-| $Z_l = A_{l-1}W_l + \mathbf{b}_l$ | `Zs.append(As[-1] @ W + b)` | [129](model.py#L129) |
-| $\log P_{ik} = Z_{ik} - \log\sum_j e^{Z_{ij}}$, then $J$ | `log_P = Z - np.log(np.sum(np.exp(Z), axis=1, keepdims=True))`, `cost = -np.mean(log_P[np.arange(m), y]) + ...` | [146-150](model.py#L146-L150) |
-| $\partial J/\partial Z_L = (P - Y)/m$ | `dZ[np.arange(m), y] -= 1`, `dZ /= m` | [155-156](model.py#L155-L156) |
-| $\partial J/\partial W = A^\top G + \frac{\lambda}{m}W$, $\partial J/\partial\mathbf{b} = \sum_i G_i$ | `grads[l] = [As[l].T @ dZ + lambda_ / m * W, np.sum(dZ, axis=0)]` | [162](model.py#L162) |
-| $\partial J/\partial A = GW^\top$ | `dA = dZ @ W.T` | [164](model.py#L164) |
-| $\partial J/\partial Z = \partial J/\partial A \odot \phi'(Z)$ | `dZ = dA * ACTIVATIONS[activation][1](Zs[l - 1], As[l])` | [165](model.py#L165) |
-| gradient descent step | `params[l][0] = params[l][0] - alpha * grads[l][0]` | [180](model.py#L180) |
+| local slopes of $+$ and $\times$ | `(1.0, 1.0))` and `(other.data, self.data))` | [46](model.py#L46), [50](model.py#L50) |
+| $ka^{k-1}$, $e^a$, $1/a$ | `(k * self.data ** (k - 1),))`, `return Value(e, (self,), (e,))`, `(1 / self.data,))` | [53-60](model.py#L53-L60) |
+| $1 - \tanh^2$ and $\mathbb{1}[a > 0]$ | `(1 - t ** 2,))`, `(float(self.data > 0),))` | [64](model.py#L64), [67](model.py#L67) |
+| $\partial L/\partial L = 1$ | `self.grad = 1.0` | [93](model.py#L93) |
+| $\partial L/\partial v \mathrel{+}= \partial L/\partial c \cdot \partial c/\partial v$ | `parent.grad += local * v.grad` | [98](model.py#L98) |
+| $\phi'$ for tanh and ReLU | `lambda Z, A: 1 - A ** 2`, `(Z > 0).astype(float)` | [105-106](model.py#L105-L106) |
+| softmax with the biggest score taken away first | `E = np.exp(Z - np.max(Z, axis=1, keepdims=True))` | [113](model.py#L113) |
+| $a = \sqrt{6/(n_{\text{in}} + n_{\text{out}})}$ | `bound = np.sqrt(6 / (n_in + n_out))` | [123](model.py#L123) |
+| $Z_l = A_{l-1}W_l + \mathbf{b}_l$ | `Zs.append(As[-1] @ W + b)` | [136](model.py#L136) |
+| $\log P_{ik} = Z_{ik} - \log\sum_j e^{Z_{ij}}$, then $J$ | `log_P = Z - np.log(np.sum(np.exp(Z), axis=1, keepdims=True))`, `cost = -np.mean(log_P[np.arange(m), y]) + ...` | [153-157](model.py#L153-L157) |
+| $\partial J/\partial Z_L = (P - Y)/m$ | `dZ[np.arange(m), y] -= 1`, `dZ /= m` | [162-163](model.py#L162-L163) |
+| $\partial J/\partial W = A^\top G + \frac{\lambda}{m}W$, $\partial J/\partial\mathbf{b} = \sum_i G_i$ | `grads[l] = [As[l].T @ dZ + lambda_ / m * W, np.sum(dZ, axis=0)]` | [169](model.py#L169) |
+| $\partial J/\partial A = GW^\top$ | `dA = dZ @ W.T` | [171](model.py#L171) |
+| $\partial J/\partial Z = \partial J/\partial A \odot \phi'(Z)$ | `dZ = dA * ACTIVATIONS[activation][1](Zs[l - 1], As[l])` | [172](model.py#L172) |
+| gradient descent step | `params[l][0] = params[l][0] - alpha * grads[l][0]` | [187](model.py#L187) |
 
-In Part A each number is a small dictionary, `{"data": ..., "grad": ..., "parents": ..., "local_grads": ...}`, and each operation is a function that makes a new one, so `a * b + tanh(a)` is written `add(mul(a, b), tanh(a))`. Longer to write, but nothing is hidden.
+In Part A each number is a `Value`. Python's special methods (`__add__`, `__mul__`, ...) run whenever two `Value`s meet `+` or `*`, so `a * b + a.tanh()` builds the whole calculation graph while still reading like the maths.
 
 The tests check five things:
 - **Scalar engine:** against PyTorch autograd on an expression using every operation (to `1e-12`).
