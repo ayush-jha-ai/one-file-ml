@@ -6,7 +6,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.animation import FuncAnimation
-from model import GradientBoosting, apply
+from model import apply, gradient_boosting, staged_scores
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root, for plotstyle
 import plotstyle as ps  # noqa: E402
@@ -19,9 +19,9 @@ y = np.sin(2 * np.pi * x) + 0.6 * x + rng.normal(0, 0.15, 120)
 X, grid = x[:, None], np.linspace(0, 1, 400)[:, None]
 
 LR, ROUNDS = 0.3, 100
-model = GradientBoosting("squared_error", ROUNDS, LR, max_depth=2).fit(X, y)
-F_train = [np.full(len(y), model.init_)] + list(model.staged_decision_function(X))
-F_grid = [np.full(len(grid), model.init_)] + list(model.staged_decision_function(grid))
+model = gradient_boosting(X, y, "squared_error", ROUNDS, LR, max_depth=2)
+F_train = [np.full(len(y), model["f_0"])] + list(staged_scores(model, X))
+F_grid = [np.full(len(grid), model["f_0"])] + list(staged_scores(model, grid))
 
 shown = list(range(1, 13)) + [15, 20, 25, 30, 40, 50, 60, 80, 100]
 order = [m for m in shown for _ in range(4)]                     # 84 frames = 7 s
@@ -42,7 +42,7 @@ caption = fig.text(0.02, 0.95, "", fontsize=16)
 
 def draw(frame):
     m = order[frame]                                             # round m adds tree m
-    tree, gamma = model.trees[m - 1]
+    tree, gamma = model["trees"][m - 1]
     fit.set_data(grid[:, 0], F_grid[m])
     resid.set_offsets(np.column_stack([x, y - F_train[m - 1]]))  # what tree m was asked to fit
     step.set_data(grid[:, 0], gamma[apply(tree, grid)])
