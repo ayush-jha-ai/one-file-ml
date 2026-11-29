@@ -1,145 +1,193 @@
-"""Backpropagation twice: a scalar autograd engine, then a vectorised MLP. NumPy only.
-
-Part A, Value: every arithmetic result remembers its inputs and the local derivative of
-the operation. backward() visits nodes from the output back to the inputs and applies the
-chain rule: d(out)/d(input) = sum over paths of products of local derivatives.
-
-Part B, MLP: the same chain rule written for whole layers with matrices.
-  forward:  A_0 = X,  Z_l = A_{l-1} W_l + b_l,  A_l = act(Z_l),  last layer softmax
-  loss:     L = -(1/n) sum_i log p_{i, y_i}   (+ alpha/(2n) sum ||W_l||^2)
-  backward: dZ_L = (P - Y)/n,   dW_l = A_{l-1}^T dZ_l,   db_l = sum_rows dZ_l,
-            dA_{l-1} = dZ_l W_l^T,   dZ_{l-1} = dA_{l-1} * act'(Z_{l-1})
-"""
-
 import numpy as np
 
-# ----------------------------------------------------------------- Part A: scalar autograd
+
+def main():
+    # Load our data set (the XOR switches from beginner lesson 12)
+    x_train = np.array([[0.0, 0.0],
+                        [0.0, 1.0],
+                        [1.0, 0.0],
+                        [1.0, 1.0]])   #features: is switch A on? is switch B on?
+    y_train = np.array([0, 1, 1, 0])   #target value: 1 if exactly one switch is on
+
+    # initialize parameters: 2 inputs -> 3 hidden neurons -> 2 outputs (one per class)
+    params_init = init_params([2, 3, 2], np.random.default_rng(0))
+
+    # some gradient descent settings
+    alpha = 1.0
+    iterations = 2000
+
+    # run gradient descent, with backpropagation written for whole layers at once
+    params, cost_history = gradient_descent(params_init, x_train, y_train, alpha, iterations, "tanh")
+
+    print(f"cost after {iterations} steps: {cost_history[-1]:.4f}")
+    print(f"predictions: {predict(params, x_train)}   (answers: {y_train})")
+
+    # Part A in action: the slope of a * b + tanh(a) with respect to a, by the scalar engine
+    a = value(2.0)
+    b = value(-3.0)
+    out = add(mul(a, b), tanh(a))
+    backward(out)
+    print(f"d/da of (a * b + tanh(a)) at a = 2, b = -3: {a['grad']:.6f}  (= b + 1 - tanh(a)^2)")
 
 
-class Value:
-    def __init__(self, data, parents=(), local_grads=()):
-        self.data = float(data)
-        self.grad = 0.0
-        self.parents = parents            # the Values this one was computed from
-        self.local_grads = local_grads    # d(self)/d(parent) for each parent
+# ------------------------------------------------- Part A: backpropagation for single numbers
 
-    def __add__(self, other):
-        other = other if isinstance(other, Value) else Value(other)
-        return Value(self.data + other.data, (self, other), (1.0, 1.0))
+def value(data, parents=(), local_grads=()):
+    # One number in a calculation. It remembers which numbers it was made from (parents)
+    # and how much it changes when each parent changes (local_grads).
+    return {"data": float(data), "grad": 0.0, "parents": parents, "local_grads": local_grads}
 
-    def __mul__(self, other):
-        other = other if isinstance(other, Value) else Value(other)
-        return Value(self.data * other.data, (self, other), (other.data, self.data))
 
-    def __pow__(self, k):                 # k is a plain number
-        return Value(self.data**k, (self,), (k * self.data ** (k - 1),))
+def add(a, b):
+    return value(a["data"] + b["data"], (a, b), (1.0, 1.0))               # d(a+b)/da = 1, d/db = 1
 
-    def exp(self):
-        e = np.exp(self.data)
-        return Value(e, (self,), (e,))    # d/dx e^x = e^x
 
-    def log(self):
-        return Value(np.log(self.data), (self,), (1 / self.data,))
+def mul(a, b):
+    return value(a["data"] * b["data"], (a, b), (b["data"], a["data"]))   # d(ab)/da = b, d/db = a
 
-    def tanh(self):
-        t = np.tanh(self.data)
-        return Value(t, (self,), (1 - t**2,))
 
-    def relu(self):
-        return Value(max(self.data, 0.0), (self,), (float(self.data > 0),))
+def power(a, k):
+    return value(a["data"] ** k, (a,), (k * a["data"] ** (k - 1),))       # d(a^k)/da = k a^(k-1)
 
-    __radd__, __rmul__ = __add__, __mul__
 
-    def __neg__(self):
-        return self * -1
+def exp(a):
+    e = np.exp(a["data"])
+    return value(e, (a,), (e,))                                           # d(e^a)/da = e^a
 
-    def __sub__(self, other):
-        return self + (-other)
 
-    def __truediv__(self, other):
-        return self * other**-1
+def log(a):
+    return value(np.log(a["data"]), (a,), (1 / a["data"],))               # d(log a)/da = 1/a
 
-    def backward(self):
-        # Order nodes so each comes after everything it depends on, then walk backwards.
-        order, seen = [], set()
 
-        def visit(v):
-            if id(v) not in seen:
-                seen.add(id(v))
-                for p in v.parents:
-                    visit(p)
-                order.append(v)
+def tanh(a):
+    t = np.tanh(a["data"])
+    return value(t, (a,), (1 - t ** 2,))                                  # d(tanh a)/da = 1 - tanh^2
 
-        visit(self)
-        self.grad = 1.0                                          # d(out)/d(out)
-        for v in reversed(order):
-            for parent, local in zip(v.parents, v.local_grads, strict=True):
-                parent.grad += local * v.grad                    # chain rule, summed over paths
 
-# --------------------------------------------------------------- Part B: vectorised MLP
+def relu(a):
+    return value(max(a["data"], 0.0), (a,), (float(a["data"] > 0),))     # 1 if a > 0, else 0
 
+
+def backward(out):
+    # Put the numbers in an order where each comes after everything it was made from
+    # (a "topological order"), then walk that order backwards applying the chain rule.
+    order = []
+    seen = set()
+
+    def visit(v):
+        if id(v) not in seen:
+            seen.add(id(v))
+            for parent in v["parents"]:
+                visit(parent)
+            order.append(v)
+
+    visit(out)
+    out["grad"] = 1.0                                    # d(out)/d(out) = 1
+    for v in reversed(order):
+        for parent, local in zip(v["parents"], v["local_grads"], strict=True):
+            # Chain rule. "+=" because a number used in several places collects
+            # slope from every place it was used.
+            parent["grad"] += local * v["grad"]
+
+
+# ------------------------------------------------- Part B: backpropagation for whole layers
+
+# Each activation, and its slope (worked out from Z, or from A = act(Z))
 ACTIVATIONS = {
-    "tanh": (np.tanh, lambda Z, A: 1 - A**2),
+    "tanh": (np.tanh, lambda Z, A: 1 - A ** 2),
     "relu": (lambda Z: np.maximum(Z, 0), lambda Z, A: (Z > 0).astype(float)),
 }
 
 
 def softmax(Z):
-    E = np.exp(Z - Z.max(axis=1, keepdims=True))                # shifting leaves it unchanged
-    return E / E.sum(axis=1, keepdims=True)
+    # Turn each row of scores into chances that add up to 1. Taking away the row's
+    # biggest score first changes nothing (it cancels) but stops e^Z overflowing.
+    E = np.exp(Z - np.max(Z, axis=1, keepdims=True))
+    return E / np.sum(E, axis=1, keepdims=True)
 
 
 def init_params(sizes, rng):
-    """Glorot-uniform weights (as scikit-learn), biases from the same range."""
+    # One [W, b] pair per layer. W[k, j] connects input k to neuron j.
+    # Random starting weights (Glorot uniform, as scikit-learn uses), so the neurons differ.
     params = []
-    for fan_in, fan_out in zip(sizes[:-1], sizes[1:], strict=True):
-        bound = np.sqrt(6 / (fan_in + fan_out))
-        params.append([rng.uniform(-bound, bound, (fan_in, fan_out)),
-                       rng.uniform(-bound, bound, fan_out)])
+    for l in range(len(sizes) - 1):
+        n_in = sizes[l]
+        n_out = sizes[l + 1]
+        bound = np.sqrt(6 / (n_in + n_out))
+        params.append([rng.uniform(-bound, bound, (n_in, n_out)), rng.uniform(-bound, bound, n_out)])
     return params
 
 
-def forward(params, X, activation="tanh"):
-    """Returns the list of layer outputs A_0..A_L (softmax probabilities last) and Z's."""
+def forward(params, x, activation="tanh"):
+    # Every example through every layer at once. The beginner lesson looped over neurons;
+    # "A @ W + b" works out every neuron's weighted sum, for every example, in one go.
     act = ACTIVATIONS[activation][0]
-    As, Zs = [X], []
-    for l, (W, b) in enumerate(params):
+    As = [x]                                         # A_0 = the inputs
+    Zs = []
+    for l in range(len(params)):
+        W, b = params[l]
         Zs.append(As[-1] @ W + b)
-        As.append(softmax(Zs[-1]) if l == len(params) - 1 else act(Zs[-1]))
-    return As, Zs
+        if l == len(params) - 1:
+            As.append(softmax(Zs[-1]))               # last layer: chances for each class
+        else:
+            As.append(act(Zs[-1]))
+    return As, Zs   # each layer's outputs, and each layer's weighted sums
 
 
-def loss_and_grads(params, X, y, activation="tanh", alpha=0.0):
-    """Mean cross-entropy (+ L2) and its gradient for every W and b, by backpropagation."""
-    n = len(y)
-    As, Zs = forward(params, X, activation)
-    P, Z = As[-1], Zs[-1] - Zs[-1].max(axis=1, keepdims=True)
-    log_P = Z - np.log(np.exp(Z).sum(axis=1, keepdims=True))   # log softmax: never log(0)
-    loss = -np.mean(log_P[np.arange(n), y]) + alpha / (2 * n) * sum(
-        np.sum(W**2) for W, _ in params)
+def cost_and_gradients(params, x, y, activation="tanh", lambda_=0.0):
+    # The cost (cross-entropy, plus lambda_/(2m) * sum of squared weights) and its slope
+    # for every W and b, by backpropagation
+    m = y.shape[0]
+    As, Zs = forward(params, x, activation)
+    P = As[-1]
+
+    # log of the softmax, worked out so a chance that rounds to 0 never gives log(0)
+    Z = Zs[-1] - np.max(Zs[-1], axis=1, keepdims=True)
+    log_P = Z - np.log(np.sum(np.exp(Z), axis=1, keepdims=True))
+    penalty = 0
+    for W, b in params:
+        penalty += np.sum(W ** 2)
+    cost = -np.mean(log_P[np.arange(m), y]) + lambda_ / (2 * m) * penalty
+
+    # The output layer's error: chances minus the one-hot answers, divided by m
+    # (the same "f - y" as logistic regression, for every class at once)
     dZ = P.copy()
-    dZ[np.arange(n), y] -= 1                                     # softmax + cross-entropy
-    dZ /= n                                                      # dL/dZ_L = (P - Y) / n
+    dZ[np.arange(m), y] -= 1
+    dZ /= m
+
+    # Pass the error back one layer at a time, from the last layer to the first
     grads = [None] * len(params)
     for l in range(len(params) - 1, -1, -1):
-        W, _ = params[l]
-        grads[l] = [As[l].T @ dZ + alpha / n * W, dZ.sum(axis=0)]
+        W, b = params[l]
+        grads[l] = [As[l].T @ dZ + lambda_ / m * W, np.sum(dZ, axis=0)]
         if l > 0:
-            dA = dZ @ W.T                                        # back through the matmul
-            dZ = dA * ACTIVATIONS[activation][1](Zs[l - 1], As[l])   # back through act
-    return loss, grads
+            dA = dZ @ W.T                                            # back through the weights
+            dZ = dA * ACTIVATIONS[activation][1](Zs[l - 1], As[l])   # back through the activation
+
+    return cost, grads
 
 
-def train(params, X, y, lr=0.1, steps=1000, activation="tanh", alpha=0.0):
-    """Full-batch gradient descent. Returns the updated params and the loss per step."""
-    history = []
-    for _ in range(steps):
-        loss, grads = loss_and_grads(params, X, y, activation, alpha)
-        params = [[W - lr * dW, b - lr * db] for (W, b), (dW, db) in zip(params, grads,
-                                                                           strict=True)]
-        history.append(loss)
-    return params, history
+def gradient_descent(params_initial, x, y, alpha=0.1, num_iters=1000, activation="tanh", lambda_=0.0):
+    # Full-batch gradient descent on every W and b at once
+    params = []
+    for W, b in params_initial:
+        params.append([W.copy(), b.copy()])
+    cost_history = []
+
+    for i in range(num_iters):
+        cost, grads = cost_and_gradients(params, x, y, activation, lambda_)
+        for l in range(len(params)):
+            params[l][0] = params[l][0] - alpha * grads[l][0]
+            params[l][1] = params[l][1] - alpha * grads[l][1]
+        cost_history.append(cost)                    # the cost before this step
+
+    return params, cost_history
 
 
-def predict(params, X, activation="tanh"):
-    return np.argmax(forward(params, X, activation)[0][-1], axis=1)
+def predict(params, x, activation="tanh"):
+    # The class with the highest chance
+    return np.argmax(forward(params, x, activation)[0][-1], axis=1)
+
+
+if __name__ == "__main__":
+    main()

@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.animation import FuncAnimation
 from matplotlib.colors import ListedColormap
-from model import init_params, loss_and_grads, predict
+from model import cost_and_gradients, init_params, predict
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root, for plotstyle
 import plotstyle as ps  # noqa: E402
@@ -26,7 +26,7 @@ params = init_params([2, 32, 32, 3], np.random.default_rng(1))
 snap_at = set(np.unique(np.round(np.geomspace(1, STEPS, 72)).astype(int)) - 1)
 snaps, losses = {}, []
 for step in range(STEPS):
-    loss, grads = loss_and_grads(params, X, labels)
+    loss, grads = cost_and_gradients(params, X, labels)
     losses.append(loss)
     if step in snap_at:
         snaps[step] = [[W.copy(), b.copy()] for W, b in params]
