@@ -1,8 +1,28 @@
-# 08 · Decision trees
+# 08 · Decision trees (advanced)
 
 Predict by asking a sequence of yes/no questions about the features ("is income above 40,000?"), each chosen to make the groups it creates as pure as possible. Trees handle mixed feature types without scaling and are easy to read, and they are the building block of random forests and gradient boosting.
 
+New to this? Start with beginner lesson [09](../../beginner/09-decision-trees/). This version tries every cut on a feature in one pass with running totals, adds entropy and trees for numbers, and measures how much each feature was used.
+
 ![Left: two interleaved classes, with the plane coloured by the tree's prediction. At depth 0 everything is one colour; each extra level adds horizontal and vertical cuts, until thin slivers surround single points. Right: training accuracy climbs to 99% while accuracy on new data peaks at 88% at depth 2 and falls to 82%.](demo.gif)
+
+## Run it
+
+```bash
+python model.py
+```
+
+```
+    is weight <= 16.0?
+        is ear length <= 11.5?
+            -> [1. 0.]
+            -> [0. 1.]
+        -> [0. 1.]
+feature importances [weight, ear length]: [0.5 0.5]
+a 6 kg animal with 12 cm ears is class 1
+```
+
+Each leaf prints its class shares: `[1. 0.]` is all cats, `[0. 1.]` all dogs.
 
 ## Intuition
 
@@ -42,19 +62,21 @@ which follows from $\bar{y} = \tfrac1m\sum_i y_i$. Cumulative sums of $y$ and $y
 
 | Equation | Code | Lines |
 |---|---|---|
-| $G = 1 - \sum_c p_c^2$ | `1 - np.sum(p**2, axis=-1)` | [16](model.py#L16) |
-| $H = -\sum_c p_c\log_2 p_c$, with $0\log 0 = 0$ | `np.log2(np.where(p > 0, p, 1))`, then `-np.sum(p * logp, ...)` | [17-18](model.py#L17-L18) |
-| $\sum y^2 - (\sum y)^2/m$ for every left child, then every right child | `s2 - s**2 / n_left` and the line after | [32-34](model.py#L32-L34) |
-| regression score: total squared error over $m$ | `(sse_left + sse_right) / n` | [35](model.py#L35) |
-| left class counts for every cut (cumulative one-hot) | `np.cumsum(np.eye(n_classes)[ys], axis=0)` | [37](model.py#L37) |
-| right counts = total − left | `left[-1] - left` | [38](model.py#L38) |
-| $\frac{m_L}{m}I_L + \frac{m_R}{m}I_R$ | `(n_left * impurity(left, criterion)` and `(n - n_left) * impurity(right, criterion)) / n` | [40-41](model.py#L40-L41) |
-| cut only between distinct values, with enough points each side | `(x[:-1] < x[1:]) & ...` | [43](model.py#L43) |
-| threshold at the midpoint | `(x[i] + x[i + 1]) / 2` | [48](model.py#L48) |
-| regression node impurity $V$ | `np.var(y)` | [78](model.py#L78) |
-| leaf value: mean, or class proportions | `y.mean()`, `np.bincount(...) / len(y)` | [83-85](model.py#L83-L85) |
-| stop: depth, size, or purity | `depth >= self.max_depth or ... or node_imp <= 1e-12` | [88](model.py#L88) |
-| importance $\mathrel{+}= \frac{m}{n}(I - \text{score})$ | `len(y) / self.n_total * (node_imp - child_imp)` | [96](model.py#L96) |
+| $G = 1 - \sum_c p_c^2$ | `return 1 - np.sum(p ** 2, axis=-1)` | [35](model.py#L35) |
+| $H = -\sum_c p_c\log_2 p_c$, with $0\log 0 = 0$ | `log_p = np.log2(np.where(p > 0, p, 1))`, then `return -np.sum(p * log_p, axis=-1)` | [37-38](model.py#L37-L38) |
+| $\sum y^2 - (\sum y)^2/m$ for every left side, then every right side | `sse_left = s2 - s ** 2 / m_left` and `sse_right = ...` | [58-60](model.py#L58-L60) |
+| regression score: total squared error over $m$ | `score = (sse_left + sse_right) / m` | [61](model.py#L61) |
+| left class counts for every cut (running totals of one-hot rows) | `left = np.cumsum(np.eye(n_classes)[y_sorted], axis=0)` | [65](model.py#L65) |
+| right counts = total − left | `right = left[-1] - left` | [66](model.py#L66) |
+| $\frac{m_L}{m}I_L + \frac{m_R}{m}I_R$ | `score = (m_left * impurity(left, criterion) + (m - m_left) * impurity(right, criterion)) / m` | [67](model.py#L67) |
+| cut only between different values, with enough examples each side | `valid = (x_sorted[:-1] < x_sorted[1:]) & ...` | [70](model.py#L70) |
+| threshold halfway between neighbours | `best = (j, (x_sorted[i] + x_sorted[i + 1]) / 2, score[i])` | [75](model.py#L75) |
+| leaf value: the average, or class shares | `value = np.array([np.mean(y)])`, `value = counts / y.shape[0]` | [84-88](model.py#L84-L88) |
+| regression node impurity $V$ | `node_impurity = np.var(y)` | [85](model.py#L85) |
+| stop: depth, size, or purity | `if depth >= max_depth or y.shape[0] < min_samples_split or node_impurity <= 1e-12:` | [93](model.py#L93) |
+| importance $\mathrel{+}= \frac{m_t}{m}(I - \text{score})$ | `importances[j] += y.shape[0] / m_total * (node_impurity - child_impurity)` | [103](model.py#L103) |
+
+`np.cumsum` gives running totals: `np.cumsum([1, 0, 1])` is `[1, 1, 2]`. `np.eye(n_classes)[y_sorted]` turns each label into a row with a single 1, such as `[0, 1]` for class 1, so running totals of those rows count each class to the left of every cut.
 
 The tests compare against scikit-learn's `DecisionTreeClassifier` and `DecisionTreeRegressor`, with one subtlety handled openly. When two splits are exactly tied, scikit-learn picks one by visiting features in a random order, and it stores data as 32-bit floats. So the tests:
 - **Shallow trees (depth 1 to 4), tie-free data:** require identical predictions, identical probabilities, the same number of leaves, and importances to `1e-12`. Regression is checked to `1e-10`.
@@ -67,39 +89,39 @@ The tests compare against scikit-learn's `DecisionTreeClassifier` and `DecisionT
 
 ```python
 import numpy as np
-from model import DecisionTree
+from model import build_tree, count_leaves, predict
 from sklearn.datasets import make_moons
 
 X, y = make_moons(600, noise=0.35, random_state=0)
-full = DecisionTree("gini").fit(X[:300], y[:300])
-shallow = DecisionTree("gini", max_depth=2).fit(X[:300], y[:300])
+full = build_tree(X[:300], y[:300], "gini")
+shallow = build_tree(X[:300], y[:300], "gini", 2)
 for tree in (full, shallow):
-    print(np.mean(tree.predict(X[:300]) == y[:300]), np.mean(tree.predict(X[300:]) == y[300:]))
+    print(np.mean(predict(tree, X[:300]) == y[:300]), np.mean(predict(tree, X[300:]) == y[300:]))
 # full: 1.0 0.817    depth 2: 0.873 0.88
-assert np.mean(full.predict(X[:300]) == y[:300]) == 1.0
-assert np.mean(full.predict(X[300:]) == y[300:]) < np.mean(shallow.predict(X[300:]) == y[300:])
+assert np.mean(predict(full, X[:300]) == y[:300]) == 1.0
+assert np.mean(predict(full, X[300:]) == y[300:]) < np.mean(predict(shallow, X[300:]) == y[300:])
 ```
 
 **2. Diagonal boundaries need a staircase.** Every split is parallel to an axis. The rule "class 1 if $x_1 > x_2$" is one straight line, but a tree has to approximate it with steps: 4 leaves give 88% accuracy, and even the full tree with 43 leaves reaches only 98%. A model with a single linear boundary gets 100%.
 
 ```python
 import numpy as np
-from model import DecisionTree
+from model import build_tree, count_leaves, predict
 
 rng = np.random.default_rng(0)
 X, X_new = rng.uniform(size=(2000, 2)), rng.uniform(size=(5000, 2))
 y, y_new = (X[:, 0] > X[:, 1]).astype(int), (X_new[:, 0] > X_new[:, 1]).astype(int)
 for depth in (2, None):
-    tree = DecisionTree("gini", max_depth=depth).fit(X, y)
-    print(tree.n_leaves(), np.mean(tree.predict(X_new) == y_new))   # 4 0.882   43 0.982
-assert tree.n_leaves() > 40 and np.mean(tree.predict(X_new) == y_new) < 0.99
+    tree = build_tree(X, y, "gini", depth)
+    print(count_leaves(tree["root"]), np.mean(predict(tree, X_new) == y_new))   # 4 0.882   43 0.982
+assert count_leaves(tree["root"]) > 40 and np.mean(predict(tree, X_new) == y_new) < 0.99
 ```
 
 **3. Greedy splitting is blind to interactions.** In XOR the label is 1 when exactly one of $x_1, x_2$ is positive. A depth-2 tree that cuts both at 0 is 100% accurate. But neither cut helps *on its own*: each half still holds 50% of each class. So the first cut is chosen by sampling noise, and it usually lands somewhere useless. Across 100 random training sets of 400 points, a depth-2 tree solves XOR only 8 times (median accuracy 55%). With four irrelevant features added, 3 times.
 
 ```python
 import numpy as np
-from model import DecisionTree
+from model import build_tree, count_leaves, predict
 
 
 def xor(A):
@@ -111,8 +133,8 @@ for n_features in (2, 6):                                # 2 relevant (+ 4 irrel
     for seed in range(100):
         rng = np.random.default_rng(seed)
         X, X_new = rng.uniform(-1, 1, (400, n_features)), rng.uniform(-1, 1, (4000, n_features))
-        tree = DecisionTree("gini", max_depth=2).fit(X, xor(X))
-        acc.append(np.mean(tree.predict(X_new) == xor(X_new)))
+        tree = build_tree(X, xor(X), "gini", 2)
+        acc.append(np.mean(predict(tree, X_new) == xor(X_new)))
     print(n_features, np.mean(np.array(acc) > 0.9), np.median(acc))   # 2: 0.08 0.55   6: 0.03 0.50
     assert np.mean(np.array(acc) > 0.9) < 0.1
 ```
@@ -121,7 +143,7 @@ for n_features in (2, 6):                                # 2 relevant (+ 4 irrel
 
 ```python
 import numpy as np
-from model import DecisionTree
+from model import build_tree, count_leaves, predict
 
 rng = np.random.default_rng(0)
 signal = rng.integers(0, 2, 1000)
@@ -129,9 +151,9 @@ y = np.where(rng.random(1000) < 0.8, signal, 1 - signal)          # label = sign
 row_id = rng.permutation(1000).astype(float)                       # pure noise, all distinct
 coin = rng.integers(0, 2, 1000).astype(float)                      # pure noise, two values
 X = np.column_stack([signal, row_id, coin]).astype(float)
-print(DecisionTree("gini").fit(X, y).feature_importances_)         # [0.353 0.618 0.029]
-print(DecisionTree("gini", max_depth=3).fit(X, y).feature_importances_)   # [0.912 0.088 0.]
-assert DecisionTree("gini").fit(X, y).feature_importances_[1] > 0.5
+print(build_tree(X, y, "gini")["feature_importances"])         # [0.353 0.618 0.029]
+print(build_tree(X, y, "gini", 3)["feature_importances"])   # [0.912 0.088 0.]
+assert build_tree(X, y, "gini")["feature_importances"][1] > 0.5
 ```
 
 Importance computed on held-out data, such as permutation importance, does not have this bias, because cuts on noise do not help on new points.

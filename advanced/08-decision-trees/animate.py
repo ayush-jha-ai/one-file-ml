@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.animation import FuncAnimation
 from matplotlib.colors import ListedColormap
-from model import DecisionTree
+from model import build_tree, count_leaves, predict
 from sklearn.datasets import make_moons
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo root, for plotstyle
@@ -20,13 +20,13 @@ X_train, y_train, X_test, y_test = X[:300], y[:300], X[300:], y[300:]
 
 DEPTHS = list(range(0, 11))
 FRAMES_EACH = 8                                              # 88 frames = 7.3 s
-trees = [DecisionTree("gini", max_depth=d).fit(X_train, y_train) for d in DEPTHS]
-train_acc = [np.mean(t.predict(X_train) == y_train) for t in trees]
-test_acc = [np.mean(t.predict(X_test) == y_test) for t in trees]
+trees = [build_tree(X_train, y_train, "gini", d) for d in DEPTHS]
+train_acc = [np.mean(predict(t, X_train) == y_train) for t in trees]
+test_acc = [np.mean(predict(t, X_test) == y_test) for t in trees]
 
 gx, gy = np.meshgrid(np.linspace(-2, 3, 220), np.linspace(-1.6, 2.1, 220))
 grid = np.column_stack([gx.ravel(), gy.ravel()])
-regions = [t.predict(grid).reshape(gx.shape) for t in trees]
+regions = [predict(t, grid).reshape(gx.shape) for t in trees]
 
 fig, (ax, ax_acc) = plt.subplots(1, 2, figsize=(10.5, 4.8), gridspec_kw={"wspace": 0.28})
 image = ax.imshow(regions[0], extent=(-2, 3, -1.6, 2.1), origin="lower",
@@ -52,7 +52,7 @@ def draw(frame):
     image.set_data(regions[i])
     c_train.set_data(DEPTHS[: i + 1], train_acc[: i + 1])
     c_test.set_data(DEPTHS[: i + 1], test_acc[: i + 1])
-    caption.set_text(f"decision tree   depth {DEPTHS[i]:>2}   {trees[i].n_leaves():>2} leaves   "
+    caption.set_text(f"decision tree   depth {DEPTHS[i]:>2}   {count_leaves(trees[i]['root']):>2} leaves   "
                      f"train {train_acc[i]:.0%}   new data {test_acc[i]:.0%}")
 
 
