@@ -23,7 +23,7 @@ def test_twelve_concepts_present():
 @pytest.mark.parametrize("folder", CONCEPTS, ids=lambda p: p.name)
 def test_model_is_short_and_numpy_only(folder):
     source = (folder / "model.py").read_text()
-    assert len(source.splitlines()) <= 150
+    assert len(source.splitlines()) <= 200   # room for comments that bridge from the lessons
     imported = set()
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import):

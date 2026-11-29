@@ -85,7 +85,13 @@ def test_readme(check_lesson_readme):
 
 ## Advanced versions
 
-Each folder in `advanced/` has `model.py` (NumPy only, under 150 lines), `test_model.py`, `animate.py`, `demo.gif` and a README with these sections, in order: Intuition, The maths, Code walkthrough, Where it breaks, Common mistakes, Further reading.
+Each folder in `advanced/` has `model.py`, `test_model.py`, `animate.py`, `demo.gif` and a README with these sections, in order: Run it, Intuition, The maths, Code walkthrough, Where it breaks, Common mistakes, Further reading.
+
+`model.py` follows the same style as the lessons (`main()` first, the same names, plain functions, no classes), with two differences:
+- it does the maths on whole arrays at once (`x @ w`, `x.T @ error`) instead of loops;
+- its comments act as a bridge from the lessons. Where a line replaces a loop, the comment shows the loop it replaces. Each new NumPy or maths tool (`@`, `.T`, `np.linalg.solve`, eigenvalues) is explained in plain words where it first appears.
+
+It must use NumPy only and be at most 200 lines.
 
 - Tests compare against scikit-learn or PyTorch and list every tolerance in the module docstring. Never loosen a tolerance to make a test pass: find out why it fails, and if the reference library differs for a documented reason, test that difference openly.
 - Every "where it breaks" example is runnable and ends in assertions, because CI runs every code block in every advanced README.

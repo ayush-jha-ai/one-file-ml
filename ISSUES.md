@@ -75,7 +75,7 @@ The animations use at most three colours (blue, orange, aqua), chosen to stay di
 The first "where it breaks" example in [`advanced/10-gradient-boosting/`](advanced/10-gradient-boosting/) shows accuracy on new data peaking and then falling as rounds are added. Its fix, stopping early on a held-out set, is described but not implemented.
 
 **Tasks**
-- [ ] Add optional `validation_fraction` and `n_iter_no_change` parameters to `GradientBoosting` in `advanced/10-gradient-boosting/model.py`, staying under 150 lines.
+- [ ] Add optional `validation_fraction` and `n_iter_no_change` parameters to `GradientBoosting` in `advanced/10-gradient-boosting/model.py`, staying under 200 lines.
 - [ ] Test against `GradientBoostingClassifier(validation_fraction=..., n_iter_no_change=...)`. Its split is random, so test the stopping rule on a fixed held-out set.
 - [ ] Add a runnable example to that README showing how much of the lost accuracy early stopping recovers.
 

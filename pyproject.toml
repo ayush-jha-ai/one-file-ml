@@ -15,6 +15,7 @@ select = ["E", "F", "W", "I", "B", "UP"]
 ignore = ["E741", "N806"]
 
 [tool.ruff.lint.per-file-ignores]
-# Beginner lessons follow Ayush's teaching style: the full gradient_descent(...) call on
+# Lessons and advanced versions follow Ayush's teaching style: the full gradient_descent(...) call on
 # one line, and "for i in range(num_iters):" even when i is not used.
 "beginner/**" = ["E501", "B007"]
+"advanced/**" = ["E501", "B007"]
