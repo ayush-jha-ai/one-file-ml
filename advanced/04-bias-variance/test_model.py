@@ -15,8 +15,8 @@ import pytest
 from model import (
     decompose,
     exact_bias_variance,
-    polynomial_features,
     fit,
+    polynomial_features,
     predict,
     sample_dataset,
     simulate,

@@ -1,8 +1,27 @@
-# 12 · Attention and a transformer block
+# 12 · Attention and a transformer block (advanced)
 
 Let every position in a sequence look at every other position and pull in information in proportion to how relevant it is. Attention is the core operation of transformers, the architecture behind modern language models. This concept builds one transformer block and checks it against PyTorch's.
 
+New to this? Start with beginner lesson [13](../../beginner/13-attention/), which does one query with loops. This version does every query at once with matrices, then builds everything around attention that a transformer needs: several heads, a mask that hides the future, word positions, layer normalisation and the residual connections.
+
 ![Left: six keys placed around a circle and a query arrow that rotates while growing longer. An orange output point, the weighted average of the values, is joined to each key by a line whose thickness shows its weight. With a short query the output stays near the centre; with a long one it snaps to the best-matching key. Right: the six attention weights as bars, going from nearly uniform to one dominant bar.](demo.gif)
+
+## Run it
+
+```bash
+python model.py
+```
+
+```
+attention weights (one row per query):
+[[0.248 0.58  0.086 0.086]
+ [0.389 0.071 0.481 0.058]]
+blended answers: [372.7 318.8]
+output shape: (1, 5, 8)
+head 0, last token's attention over the 5 tokens: [0.082 0.206 0.613 0.029 0.069]
+```
+
+The first query is lesson 13's: the same shares and the same answer, 372.7. The last line shows the causal mask at work: the last token may look at all five tokens, but the first token could only look at itself.
 
 ## Intuition
 
@@ -50,20 +69,20 @@ $$PE_{t,2i} = \sin\!\big(t/10000^{2i/d}\big), \qquad PE_{t,2i+1} = \cos\!\big(t/
 
 | Equation | Code | Lines |
 |---|---|---|
-| softmax with the max subtracted | `z - z.max(axis=axis, keepdims=True)` | [15](model.py#L15) |
-| causal mask: $j > i$ | `np.triu(np.ones((T, T), dtype=bool), k=1)` | [22](model.py#L22) |
-| $QK^\top$ | `Q @ np.swapaxes(K, -1, -2)` | [27](model.py#L27) |
-| $/\sqrt{d_k}$ | `scores / np.sqrt(Q.shape[-1])` | [29](model.py#L29) |
-| masked scores $\to -\infty$ | `np.where(mask, -np.inf, scores)` | [31](model.py#L31) |
-| row-wise softmax, then $\times V$ | `softmax(scores, axis=-1)`, `weights @ V` | [32-33](model.py#L32-L33) |
-| $\operatorname{LN}(\mathbf{x}) = \boldsymbol\gamma\odot(\mathbf{x}-\mu)/\sqrt{\sigma^2+\epsilon} + \boldsymbol\beta$ | `gamma * (x - mean) / np.sqrt(var + eps) + beta` | [38-40](model.py#L38-L40) |
-| GELU (tanh form) | `0.5 * x * (1 + np.tanh(np.sqrt(2 / np.pi) * (x + 0.044715 * x**3)))` | [45](model.py#L45) |
-| $1/10000^{2i/d}$, then sin and cos | `1 / 10000 ** (np.arange(0, d, 2) / d)` | [51-53](model.py#L51-L53) |
-| split $d$ into $h$ heads of $d/h$ | `z.reshape(B, T, n_heads, d_head).transpose(0, 2, 1, 3)` | [79](model.py#L79) |
-| $Q = XW_q + \mathbf{b}_q$ (and $K$, $V$) | `split(x @ p["W" + c] + p["b" + c]) for c in "qkv"` | [81](model.py#L81) |
-| concatenate heads, then $W_o$ | `heads.transpose(0, 2, 1, 3).reshape(B, T, d)`, `concat @ p["Wo"] + p["bo"]` | [83-84](model.py#L83-L84) |
-| $X \leftarrow X + \operatorname{MultiHead}(\operatorname{LN}_1(X))$ | `x = x + attn_out` | [92](model.py#L92) |
-| $X \leftarrow X + \operatorname{GELU}(\operatorname{LN}_2(X)W_1 + \mathbf{b}_1)W_2 + \mathbf{b}_2$ | `gelu(layer_norm(x, ...) @ p["W1"] + p["b1"])`, `x + h @ p["W2"] + p["b2"]` | [93-94](model.py#L93-L94) |
+| softmax with the biggest score taken away first | `z = z - np.max(z, axis=axis, keepdims=True)` | [36](model.py#L36) |
+| causal mask: $j > i$ | `return np.triu(np.ones((T, T), dtype=bool), k=1)` | [44](model.py#L44) |
+| $QK^\top$ | `scores = Q @ np.swapaxes(K, -1, -2)` | [52](model.py#L52) |
+| $/\sqrt{d_k}$ | `scores = scores / np.sqrt(Q.shape[-1])` | [54](model.py#L54) |
+| masked scores $\to -\infty$ | `scores = np.where(mask, -np.inf, scores)` | [56](model.py#L56) |
+| row-wise softmax, then $\times V$ | `weights = softmax(scores, axis=-1)`, `return weights @ V, weights` | [57-60](model.py#L57-L60) |
+| $\operatorname{LN}(\mathbf{x}) = \boldsymbol\gamma\odot(\mathbf{x}-\mu)/\sqrt{\sigma^2+\epsilon} + \boldsymbol\beta$ | `return gamma * (x - mean) / np.sqrt(var + eps) + beta` | [67-69](model.py#L67-L69) |
+| GELU (tanh form) | `return 0.5 * x * (1 + np.tanh(np.sqrt(2 / np.pi) * (x + 0.044715 * x ** 3)))` | [75](model.py#L75) |
+| $1/10000^{2i/d}$, then sin and cos | `freq = 1 / 10000 ** (np.arange(0, d, 2) / d)` | [82-84](model.py#L82-L84) |
+| split $d$ into $h$ heads of $d/h$ | `return z.reshape(B, T, n_heads, d // n_heads).transpose(0, 2, 1, 3)` | [115](model.py#L115) |
+| $Q = XW_q + \mathbf{b}_q$ (and $K$, $V$), split into heads | `Q = split_heads(x @ params["Wq"] + params["bq"], n_heads)` | [127](model.py#L127) |
+| join the heads, then $W_o$ | `output = merge_heads(heads) @ params["Wo"] + params["bo"]` | [131](model.py#L131) |
+| $X \leftarrow X + \operatorname{MultiHead}(\operatorname{LN}_1(X))$ | `x = x + attention_out` | [144](model.py#L144) |
+| $X \leftarrow X + \operatorname{GELU}(\operatorname{LN}_2(X)W_1 + \mathbf{b}_1)W_2 + \mathbf{b}_2$ | `hidden = gelu(layer_norm(x, ...) @ params["W1"] + params["b1"])`, `x = x + hidden @ params["W2"] + params["b2"]` | [147-148](model.py#L147-L148) |
 
 The tests copy identical weights into PyTorch (float64) and require agreement to `1e-12`:
 - attention against `F.scaled_dot_product_attention`, with and without the causal mask;
