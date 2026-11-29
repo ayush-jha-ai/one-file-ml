@@ -13,3 +13,8 @@ extend-exclude = [".venv"]
 select = ["E", "F", "W", "I", "B", "UP"]
 # Maths notation: single capital letters (X, W) are clearer than snake_case here.
 ignore = ["E741", "N806"]
+
+[tool.ruff.lint.per-file-ignores]
+# Beginner lessons follow Ayush's teaching style: the full gradient_descent(...) call on
+# one line, and "for i in range(num_iters):" even when i is not used.
+"beginner/**" = ["E501", "B007"]

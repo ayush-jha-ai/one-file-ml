@@ -83,7 +83,9 @@ def test_walkthrough_links_point_at_the_quoted_code(folder):
 
 
 # Only the repo's own Markdown: a recursive glob would also walk .venv (slow and irrelevant).
+LESSONS = sorted(ROOT.glob("beginner/[0-9][0-9]-*"))
 MARKDOWN = sorted([*ROOT.glob("*.md"), *(p for c in CONCEPTS for p in c.glob("*.md")),
+                   *(p for c in LESSONS for p in c.glob("*.md")),
                    *ROOT.glob("translations/**/*.md")])
 
 
@@ -94,3 +96,19 @@ def test_writing_style(path):
         for word in BANNED:
             assert word not in text, f"{path}: '{word}'"
     assert not EMOJI.search(path.read_text()), f"{path}: emoji"
+
+
+def test_thirteen_beginner_lessons():
+    assert len(LESSONS) == 13
+    for lesson in LESSONS:
+        assert (lesson / "README.md").exists() and (lesson / "demo.gif").exists()
+
+
+@pytest.mark.parametrize("path", [ROOT / "README.md", *(c / "README.md" for c in LESSONS)],
+                         ids=lambda p: str(p.relative_to(ROOT)))
+def test_relative_links_resolve(path):
+    """Every relative link (to a lesson, a file or a line) must point at something real."""
+    for target in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", path.read_text()):
+        if target.startswith(("http://", "https://")):
+            continue
+        assert (path.parent / target).exists(), f"{path.relative_to(ROOT)}: {target}"
